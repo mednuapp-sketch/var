@@ -66,4 +66,79 @@ async function financeTotals(db) {
   return { totals: t, errors };
 }
 
-module.exports = { appointmentCounts, financeTotals };
+const _Timestamp = () => require("firebase-admin/firestore").Timestamp;
+const _okMs = (n) => Number.isFinite(n) && n > 946684800000 && n < 4102444800000; // 2000..2100
+
+// Overview tiles. Client sends its own day/month boundaries (ms) so "today" and
+// "this month" match the admin's local calendar, exactly as the old listeners did.
+async function overviewTotals(db, { todayStartMs, monthStartMs, monthBoundsMs }) {
+  const errors = [];
+  const TS = _Timestamp();
+  const t = {};
+  const jobs = [];
+  jobs.push((async () => { t.onlineDoctors = await _safe("onlineDoctors", () => _count(db.collection("doctors").where("isOnline", "==", true)), errors); })());
+  jobs.push((async () => { t.openTickets = await _safe("openTickets", () => _count(db.collection("support_tickets").where("status", "==", "open")), errors); })());
+  jobs.push((async () => { t.activeCalls = await _safe("activeCalls", () => _count(db.collection("consultations").where("status", "in", ["pending", "ongoing", "active", "scheduled_waiting"])), errors); })());
+  if (_okMs(todayStartMs)) {
+    jobs.push((async () => { t.todayAppointments = await _safe("todayAppointments", () => _count(db.collection("appointments").where("createdAt", ">=", TS.fromMillis(todayStartMs))), errors); })());
+  }
+  if (_okMs(monthStartMs)) {
+    jobs.push((async () => {
+      t.monthRevenue = await _safe("monthRevenue", () => _sum(
+        db.collection("payments").where("status", "in", ["completed", "success", "paid"]).where("createdAt", ">=", TS.fromMillis(monthStartMs)), "amount"), errors);
+    })());
+  }
+  if (Array.isArray(monthBoundsMs) && monthBoundsMs.length >= 2 && monthBoundsMs.length <= 13 && monthBoundsMs.every(_okMs)) {
+    jobs.push((async () => {
+      const months = [];
+      for (let i = 0; i < monthBoundsMs.length - 1; i++) {
+        const total = await _safe("monthlyRevenue" + i, () => _sum(
+          db.collection("payments").where("createdAt", ">=", TS.fromMillis(monthBoundsMs[i])).where("createdAt", "<", TS.fromMillis(monthBoundsMs[i + 1])), "amount"), errors);
+        months.push(total);
+      }
+      t.monthlyRevenue = months; // one entry per month, null if that month failed
+    })());
+  }
+  await Promise.all(jobs);
+  return { totals: t, errors };
+}
+
+async function requestCounts(db) {
+  const errors = [];
+  const c = {};
+  const col = db.collection("service_requests");
+  await Promise.all(["pending", "accepted", "assigned", "in_progress", "completed", "rejected"].map(async (s) => {
+    c[s] = await _safe(s, () => _count(col.where("status", "==", s)), errors);
+  }));
+  return { counts: c, errors };
+}
+
+async function feedbackTotals(db) {
+  const errors = [];
+  const t = {};
+  const col = db.collection("feedbacks");
+  await Promise.all([
+    (async () => { t.total = await _safe("total", () => _count(col), errors); })(),
+    (async () => { t.immediate = await _safe("immediate", () => _count(col.where("type", "==", "immediate")), errors); })(),
+    (async () => { t.followup = await _safe("followup", () => _count(col.where("type", "==", "followup")), errors); })(),
+    (async () => {
+      t.rated = await _safe("rated", () => _count(col.where("rating", ">", 0)), errors);
+      t.ratingSum = await _safe("ratingSum", () => _sum(col.where("rating", ">", 0), "rating"), errors);
+    })(),
+  ]);
+  return { totals: t, errors };
+}
+
+async function nutritionCounts(db) {
+  const errors = [];
+  const t = {};
+  await Promise.all([
+    (async () => { t.nutritionists = await _safe("nutritionists", () => _count(db.collection("nutritionists")), errors); })(),
+    (async () => { t.appointments = await _safe("appointments", () => _count(db.collection("nutrition_appointments")), errors); })(),
+    (async () => { t.pending = await _safe("pending", () => _count(db.collection("nutrition_appointments").where("status", "==", "pending")), errors); })(),
+    (async () => { t.goals = await _safe("goals", () => _count(db.collection("nutrition_goals").where("isActive", "==", true)), errors); })(),
+  ]);
+  return { totals: t, errors };
+}
+
+module.exports = { appointmentCounts, financeTotals, overviewTotals, requestCounts, feedbackTotals, nutritionCounts };

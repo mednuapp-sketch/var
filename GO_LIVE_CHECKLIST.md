@@ -173,8 +173,8 @@ Also check Cloud Scheduler for the three new jobs after deploy, and Firestore `r
 - **Tests:** `node functions/test/run_all.js` (36 tests) and `firestore-tests/payouts.rules.test.js` (needs Java).
 
 ## Admin totals (server-side aggregates)
-The Settlements tiles and appointment counts now come from the `getAdminAggregates` function, and `getPatientCount` feeds the dashboard.
-1. Deploy the indexes first: `firebase deploy --only firestore:indexes`, then wait until all four new indexes show "Enabled" in the Firebase console (Firestore > Indexes). Until they are built, the Settlements tab automatically falls back to downloading all payments and refunds (slower, same numbers).
+The Settlements tiles, appointment counts, overview revenue, service-request counts, feedback totals and nutrition counts now come from the `getAdminAggregates` function, and `getPatientCount` feeds the dashboard. Each falls back to the older full listener if the server total is unavailable.
+1. Deploy the indexes first: `firebase deploy --only firestore:indexes`, then wait until all six new indexes show "Enabled" in the Firebase console (Firestore > Indexes). Until they are built, the Settlements tab automatically falls back to downloading all payments and refunds (slower, same numbers).
 2. Then deploy functions and the admin hosting.
 3. Check on the Settlements tab that the tiles match the numbers before this change (the browser console logs "finance totals unavailable" if it fell back).
 4. Known difference: the platform-fee tile sums the `platformFee` field only (the old per-payment `commission` fallback is not included; commission is always 0 in the fee-only model).

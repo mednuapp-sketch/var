@@ -695,6 +695,83 @@ function updateLastRefreshTime() {
 //   REALTIME PRO — LIVE OVERVIEW STRIP
 // ============================================
 
+// ── Server-side totals (getAdminAggregates) ─────────────────────────────────
+// Totals shown on tiles/badges come from count/sum queries on the server instead
+// of downloading whole collections. Every use has a fallback to the previous
+// listener, so a missing index or a failed call never shows wrong numbers.
+async function adminAgg(section, extra) {
+  const res = await functions.httpsCallable('getAdminAggregates')(Object.assign({ section }, extra || {}));
+  return (res && res.data) || {};
+}
+const _aggCache = {};
+function adminAggCached(key, section, extraFn, ttlMs) {
+  const hit = _aggCache[key];
+  if (hit && Date.now() - hit.at < (ttlMs || 20000)) return hit.p;
+  const p = adminAgg(section, extraFn ? extraFn() : undefined).catch(err => { console.warn('aggregates ' + section + ' unavailable:', err); return null; });
+  _aggCache[key] = { at: Date.now(), p };
+  return p;
+}
+const _thr = {};
+// Run fn at most once per ms, with one trailing run so the last change is never missed.
+function throttled(key, ms, fn) {
+  const st = _thr[key] || (_thr[key] = { at: 0, timer: null });
+  const wait = ms - (Date.now() - st.at);
+  if (wait > 0) {
+    if (!st.timer) st.timer = setTimeout(() => { st.timer = null; throttled(key, ms, fn); }, wait + 50);
+    return;
+  }
+  st.at = Date.now();
+  fn();
+}
+function allNumbers(obj, keys) { return !!obj && keys.every(k => typeof obj[k] === 'number'); }
+
+// Overview: today's appointments, this month's revenue, 6-month revenue.
+const _ovServer = { strip: false, revenue: false, summary: false };
+function overviewTotals(force) {
+  if (force) delete _aggCache.overview;
+  return adminAggCached('overview', 'overview', () => {
+    const now = new Date();
+    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+    const bounds = [];
+    for (let i = 5; i >= -1; i--) bounds.push(new Date(now.getFullYear(), now.getMonth() - i, 1).getTime());
+    return { todayStartMs: todayStart.getTime(), monthStartMs: new Date(now.getFullYear(), now.getMonth(), 1).getTime(), monthBoundsMs: bounds };
+  }, 20000).then(r => (r && r.totals) || null);
+}
+function setMonthRevenueTile(total) {
+  const el = document.getElementById('stat-revenue');
+  if (el) { el.innerHTML = formatCurrency(total); flashMetricCard('stat-revenue'); }
+}
+function applyOverviewTotals(t) {
+  if (!t) return;
+  if (_ovServer.strip && typeof t.todayAppointments === 'number') {
+    const el = document.getElementById('strip-today-appts'); if (el) el.textContent = t.todayAppointments;
+  }
+  if (_ovServer.revenue && typeof t.monthRevenue === 'number') setMonthRevenueTile(t.monthRevenue);
+  if (_ovServer.summary && Array.isArray(t.monthlyRevenue) && t.monthlyRevenue.every(v => typeof v === 'number')) {
+    const monthsArr = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const nowM = new Date().getMonth();
+    const vals = t.monthlyRevenue.filter(v => v > 0);
+    if (!vals.length) return;
+    const total = vals.reduce((a, b) => a + b, 0);
+    const best = Math.max(...vals);
+    const bestIdx = t.monthlyRevenue.indexOf(best);
+    const bestLabel = monthsArr[(nowM - 5 + bestIdx + 12) % 12];
+    const setEl = (id, val) => { const e = document.getElementById(id); if (e) e.textContent = val; };
+    setEl('rev-total-val', formatCurrency(total));
+    setEl('rev-avg-val', formatCurrency(Math.round(total / vals.length)));
+    setEl('rev-best-month', bestLabel);
+  }
+}
+let _ovTimer = null;
+function ensureOverviewRefresh() {
+  if (_ovTimer) return;
+  _ovTimer = setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    if (!(_ovServer.strip || _ovServer.revenue || _ovServer.summary)) return;
+    overviewTotals(true).then(applyOverviewTotals);
+  }, 60000);
+}
+
 let _stripUnsubscribes = [];
 
 function loadLiveStrip() {
@@ -713,11 +790,18 @@ function loadLiveStrip() {
 
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
-  _stripUnsubscribes.push(
-    db.collection('appointments').where('createdAt', '>=', todayStart).onSnapshot(snap => {
-      if (el('strip-today-appts')) el('strip-today-appts').textContent = snap.size;
-    }, err => console.warn('strip today-appts listener:', err))
-  );
+  overviewTotals().then(t => {
+    if (t && typeof t.todayAppointments === 'number') {
+      _ovServer.strip = true; ensureOverviewRefresh(); applyOverviewTotals(t);
+      return;
+    }
+    _ovServer.strip = false;
+    _stripUnsubscribes.push(
+      db.collection('appointments').where('createdAt', '>=', todayStart).onSnapshot(snap => {
+        if (el('strip-today-appts')) el('strip-today-appts').textContent = snap.size;
+      }, err => console.warn('strip today-appts listener:', err))
+    );
+  });
 
   _stripUnsubscribes.push(
     db.collection('consultations').where('status', 'in', ['pending', 'ongoing', 'active', 'scheduled_waiting']).onSnapshot(snap => {
@@ -749,6 +833,18 @@ function loadLiveStrip() {
 let _revenueUnsubscribe = null;
 function startRealtimeRevenue() {
   if (_revenueUnsubscribe) _revenueUnsubscribe();
+  _revenueUnsubscribe = null;
+  overviewTotals().then(t => {
+    if (t && typeof t.monthRevenue === 'number') {
+      _ovServer.revenue = true; ensureOverviewRefresh(); applyOverviewTotals(t);
+      return;
+    }
+    _ovServer.revenue = false;
+    startRealtimeRevenueLegacy();
+  });
+}
+function startRealtimeRevenueLegacy() {
+  if (_revenueUnsubscribe) _revenueUnsubscribe();
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   _revenueUnsubscribe = db.collection('payments')
@@ -761,8 +857,7 @@ function startRealtimeRevenue() {
           total += d.amount || 0;
         }
       });
-      const el = document.getElementById('stat-revenue');
-      if (el) { el.innerHTML = formatCurrency(total); flashMetricCard('stat-revenue'); }
+      setMonthRevenueTile(total);
     }, e => console.warn('revenue listener:', e));
 }
 
@@ -779,6 +874,18 @@ function startRealtimeRevenue() {
 let _revenueSummaryListener = null;
 
 function updateRevenueSummaryRow() {
+  if (_revenueSummaryListener) _revenueSummaryListener();
+  _revenueSummaryListener = null;
+  overviewTotals().then(t => {
+    if (t && Array.isArray(t.monthlyRevenue) && t.monthlyRevenue.every(v => typeof v === 'number')) {
+      _ovServer.summary = true; ensureOverviewRefresh(); applyOverviewTotals(t);
+      return;
+    }
+    _ovServer.summary = false;
+    updateRevenueSummaryRowLegacy();
+  });
+}
+function updateRevenueSummaryRowLegacy() {
   if (_revenueSummaryListener) _revenueSummaryListener();
   const now = new Date();
   const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
@@ -2025,7 +2132,8 @@ function loadTopMedicinesOverview() { initPrescriptionsListener(); }
 
 function initPrescriptionsListener() {
   if (_prescriptionsListener) return; // already live — both callers share the one listener
-  _prescriptionsListener = db.collection('prescriptions').onSnapshot(snap => {
+  // Top medicines among the latest 1000 prescriptions (a whole-collection listener would not scale).
+  _prescriptionsListener = db.collection('prescriptions').orderBy('createdAt', 'desc').limit(1000).onSnapshot(snap => {
     const medicineCount = {};
     snap.forEach(doc => {
       const meds = doc.data().medicines || [];
@@ -2945,9 +3053,25 @@ let _allRequests         = [];
 let _reqTypeFilter       = 'all';
 let _requestsUnsubscribe = null;
 
+const REQ_STATUS_KEYS = ['pending', 'accepted', 'assigned', 'in_progress', 'completed', 'rejected'];
+let _reqServerCounts = null;
 function initRequestsListener() {
   if (_requestsUnsubscribe) _requestsUnsubscribe();
+  _requestsUnsubscribe = null;
+  adminAggCached('requests', 'requests', null, 20000).then(r => {
+    const c = r && r.counts;
+    if (allNumbers(c, REQ_STATUS_KEYS)) {
+      _reqServerCounts = c;
+      startRequestsListenerBounded();
+    } else {
+      _reqServerCounts = null;
+      startRequestsListenerLegacy();
+    }
+  });
+}
 
+function startRequestsListenerLegacy() {
+  if (_requestsUnsubscribe) _requestsUnsubscribe();
   _requestsUnsubscribe = db.collection('service_requests')
     .orderBy('createdAt', 'desc')
     .onSnapshot(snap => {
@@ -2959,13 +3083,53 @@ function initRequestsListener() {
     }, err => console.error('Requests listener error:', err));
 }
 
+// Bounded: every still-open request (so none is ever hidden) plus the latest 300
+// of any status. Totals on the stat tiles come from the server (all requests).
+function startRequestsListenerBounded() {
+  if (_requestsUnsubscribe) _requestsUnsubscribe();
+  const active = new Map(), recent = new Map();
+  const rebuild = () => {
+    const all = new Map([...recent, ...active]);
+    _allRequests = [...all.values()].sort((a, b) => {
+      const ta = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0;
+      const tb = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0;
+      return tb - ta;
+    });
+    applyRequestFilters();
+    updateRequestStats();
+    updateEmergencyRequestsBadge();
+    throttled('reqCounts', 20000, async () => {
+      try {
+        const r = await adminAgg('requests');
+        if (allNumbers(r.counts, REQ_STATUS_KEYS)) { _reqServerCounts = r.counts; updateRequestStats(); updateEmergencyRequestsBadge(); }
+      } catch (e) { console.warn('request counts', e); }
+    });
+  };
+  const u1 = db.collection('service_requests').where('status', 'in', ['pending', 'accepted', 'assigned', 'in_progress'])
+    .onSnapshot(snap => { active.clear(); snap.forEach(d => active.set(d.id, { id: d.id, ...d.data() })); rebuild(); },
+      err => console.error('Requests (open) listener error:', err));
+  const u2 = db.collection('service_requests').orderBy('createdAt', 'desc').limit(300)
+    .onSnapshot(snap => { recent.clear(); snap.forEach(d => recent.set(d.id, { id: d.id, ...d.data() })); rebuild(); },
+      err => console.error('Requests (recent) listener error:', err));
+  _requestsUnsubscribe = () => { u1(); u2(); };
+}
+
 function updateRequestStats() {
   const counts = { pending: 0, accepted: 0, in_progress: 0, completed: 0, rejected: 0 };
-  _allRequests.forEach(r => {
-    const s = r.status || 'pending';
-    if (s in counts) counts[s]++;
-    if (s === 'assigned') counts.accepted++;
-  });
+  if (_reqServerCounts) {
+    // Server totals cover every request (accepted includes assigned, as below).
+    counts.pending = _reqServerCounts.pending;
+    counts.accepted = _reqServerCounts.accepted + _reqServerCounts.assigned;
+    counts.in_progress = _reqServerCounts.in_progress;
+    counts.completed = _reqServerCounts.completed;
+    counts.rejected = _reqServerCounts.rejected;
+  } else {
+    _allRequests.forEach(r => {
+      const s = r.status || 'pending';
+      if (s in counts) counts[s]++;
+      if (s === 'assigned') counts.accepted++;
+    });
+  }
   document.getElementById('req-stat-pending').textContent    = counts.pending;
   document.getElementById('req-stat-accepted').textContent   = counts.accepted;
   document.getElementById('req-stat-inprogress').textContent = counts.in_progress;
@@ -2977,7 +3141,7 @@ function updateRequestStats() {
 }
 
 function updateEmergencyRequestsBadge() {
-  const pending = _allRequests.filter(r => !r.status || r.status === 'pending').length;
+  const pending = _reqServerCounts ? _reqServerCounts.pending : _allRequests.filter(r => !r.status || r.status === 'pending').length;
   const badge   = document.getElementById('nav-requests-count');
   if (!badge) return;
   if (pending > 0) {
@@ -4819,19 +4983,26 @@ function initOverviewRealtime() {
   // Revenue this month -- realtime
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  _overviewUnsubscribes.push(
-    db.collection('payments').where('createdAt', '>=', startOfMonth).onSnapshot(snap => {
-      let total = 0;
-      snap.forEach(d => {
-        const pd = d.data();
-        if (!pd.status || pd.status === 'completed' || pd.status === 'success' || pd.status === 'paid') {
-          total += pd.amount || 0;
-        }
-      });
-      const el = document.getElementById('stat-revenue');
-      if (el) { el.innerHTML = formatCurrency(total); el.classList.add('stat-updated'); setTimeout(() => el.classList.remove('stat-updated'), 500); }
-    }, err => console.warn('payments listener:', err))
-  );
+  // Month revenue: server total (kept fresh by ensureOverviewRefresh); legacy listener only as fallback.
+  overviewTotals().then(t => {
+    if (t && typeof t.monthRevenue === 'number') {
+      _ovServer.revenue = true; ensureOverviewRefresh(); applyOverviewTotals(t);
+      return;
+    }
+    _overviewUnsubscribes.push(
+      db.collection('payments').where('createdAt', '>=', startOfMonth).onSnapshot(snap => {
+        let total = 0;
+        snap.forEach(d => {
+          const pd = d.data();
+          if (!pd.status || pd.status === 'completed' || pd.status === 'success' || pd.status === 'paid') {
+            total += pd.amount || 0;
+          }
+        });
+        const el = document.getElementById('stat-revenue');
+        if (el) { el.innerHTML = formatCurrency(total); el.classList.add('stat-updated'); setTimeout(() => el.classList.remove('stat-updated'), 500); }
+      }, err => console.warn('payments listener:', err))
+    );
+  });
 
   // Open tickets count — realtime
   _overviewUnsubscribes.push(
@@ -4923,22 +5094,56 @@ function loadRevenueRealtime() {
 
 let _feedbacksListener = null;
 
+const FEEDBACK_LIST_LIMIT = 500;
+const FEEDBACK_TOTAL_KEYS = ['total', 'immediate', 'followup', 'rated', 'ratingSum'];
+let _fbServer = null; // server totals covering every feedback, or null (fallback: loaded list)
+
+function renderFeedbackTotals() {
+  let total, immediate, followup, avg;
+  if (_fbServer) {
+    total = _fbServer.total; immediate = _fbServer.immediate; followup = _fbServer.followup;
+    avg = _fbServer.rated > 0 ? (_fbServer.ratingSum / _fbServer.rated).toFixed(1) : '—';
+  } else {
+    total     = allFeedbacks.length;
+    immediate = allFeedbacks.filter(f => f.type === 'immediate').length;
+    followup  = allFeedbacks.filter(f => f.type === 'followup').length;
+    const ratings = allFeedbacks.map(f => f.rating || 0).filter(r => r > 0);
+    avg = ratings.length ? (ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(1) : '—';
+  }
+    document.getElementById('fb-avg-rating').textContent = avg === '—' ? '—' : `${avg} â­`;
+  document.getElementById('fb-total').textContent      = total.toLocaleString();
+  document.getElementById('fb-immediate').textContent  = immediate.toLocaleString();
+  document.getElementById('fb-followup').textContent   = followup.toLocaleString();
+  const badge = document.getElementById('nav-feedback-count');
+  if (badge) { badge.textContent = total; badge.style.display = total > 0 ? 'inline' : 'none'; }
+}
+
 function loadFeedbacksRealtime() {
   if (_feedbacksListener) _feedbacksListener();
-  _feedbacksListener = db.collection('feedbacks').orderBy('createdAt', 'desc').onSnapshot(snap => {
+  _feedbacksListener = null;
+  adminAggCached('feedback', 'feedback', null, 20000).then(r => {
+    const t = r && r.totals;
+    _fbServer = allNumbers(t, FEEDBACK_TOTAL_KEYS) ? t : null;
+    startFeedbackListener(!!_fbServer);
+  });
+}
+
+function startFeedbackListener(bounded) {
+  if (_feedbacksListener) _feedbacksListener();
+  let q = db.collection('feedbacks').orderBy('createdAt', 'desc');
+  if (bounded) q = q.limit(FEEDBACK_LIST_LIMIT); // totals come from the server; the table shows the latest ones
+  _feedbacksListener = q.onSnapshot(snap => {
     allFeedbacks = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    const total     = allFeedbacks.length;
-    const immediate = allFeedbacks.filter(f => f.type === 'immediate').length;
-    const followup  = allFeedbacks.filter(f => f.type === 'followup').length;
-    const ratings   = allFeedbacks.map(f => f.rating || 0).filter(r => r > 0);
-    const avg       = ratings.length ? (ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(1) : '—';
-    document.getElementById('fb-avg-rating').textContent = avg === '—' ? '—' : `${avg} â­`;
-    document.getElementById('fb-total').textContent      = total.toLocaleString();
-    document.getElementById('fb-immediate').textContent  = immediate.toLocaleString();
-    document.getElementById('fb-followup').textContent   = followup.toLocaleString();
-    const badge = document.getElementById('nav-feedback-count');
-    if (badge) { badge.textContent = total; badge.style.display = total > 0 ? 'inline' : 'none'; }
+    renderFeedbackTotals();
     renderFeedbackTable(allFeedbacks);
+    if (bounded) {
+      throttled('fbTotals', 20000, async () => {
+        try {
+          const r = await adminAgg('feedback');
+          if (allNumbers(r.totals, FEEDBACK_TOTAL_KEYS)) { _fbServer = r.totals; renderFeedbackTotals(); }
+        } catch (e) { console.warn('feedback totals', e); }
+      });
+    }
   }, err => console.error('feedbacks listener', err));
 }
 
@@ -7294,7 +7499,39 @@ function initNutritionTab() {
 let _nutrStatsListeners = [];
 function loadNutritionStats() {
   if (_nutrStatsListeners.length) return; // already live
-  _nutrStatsListeners.push(
+  _nutrStatsListeners.push(() => {}); // placeholder: marks the stats as started while the server totals load
+  adminAggCached('nutrition', 'nutrition', null, 20000).then(r => {
+    const t = r && r.totals;
+    if (allNumbers(t, ['nutritionists', 'appointments', 'pending', 'goals'])) {
+      const apply = (x) => {
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        set('nutr-stat-nutritionists', x.nutritionists);
+        set('nutr-stat-appts', x.appointments);
+        set('nutr-stat-pending', x.pending);
+        set('nutr-stat-goals', x.goals);
+        const badge = document.getElementById('nav-nutrition-count');
+        if (badge) {
+          if (x.pending > 0) { badge.textContent = x.pending; badge.style.display = 'inline-block'; }
+          else { badge.style.display = 'none'; }
+        }
+      };
+      apply(t);
+      const timer = setInterval(async () => {
+        if (document.visibilityState !== 'visible') return;
+        try {
+          const rr = await adminAgg('nutrition');
+          if (allNumbers(rr.totals, ['nutritionists', 'appointments', 'pending', 'goals'])) apply(rr.totals);
+        } catch (e) { console.warn('nutrition totals', e); }
+      }, 60000);
+      _nutrStatsListeners.push(() => clearInterval(timer));
+      return;
+    }
+    _nutrStatsListeners.push(...startNutritionStatsLegacy());
+  });
+}
+
+function startNutritionStatsLegacy() {
+  return [
     db.collection('nutritionists').onSnapshot(snap => {
       const el = document.getElementById('nutr-stat-nutritionists');
       if (el) el.textContent = snap.size;
@@ -7315,8 +7552,8 @@ function loadNutritionStats() {
     db.collection('nutrition_goals').where('isActive', '==', true).onSnapshot(snap => {
       const el = document.getElementById('nutr-stat-goals');
       if (el) el.textContent = snap.size;
-    }, err => console.error('[Nutrition] stats goals listener:', err))
-  );
+    }, err => console.error('[Nutrition] stats goals listener:', err)),
+  ];
 }
 
 // ── Sub-tab switcher ────────────────────────────────────────────────────────

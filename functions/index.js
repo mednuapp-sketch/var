@@ -3248,6 +3248,19 @@ exports.getAdminAggregates = onCall({ enforceAppCheck: true, timeoutSeconds: 60 
     await _assertAdminRole(db, uid, ["director", "finance", "hr"]);
     return AdminAgg.financeTotals(db);
   }
+  if (section === "overview" || section === "requests" || section === "feedback" || section === "nutrition") {
+    await _assertAdmin(db, uid);
+    const d = request.data || {};
+    if (section === "overview") {
+      return AdminAgg.overviewTotals(db, {
+        todayStartMs: Number(d.todayStartMs), monthStartMs: Number(d.monthStartMs),
+        monthBoundsMs: Array.isArray(d.monthBoundsMs) ? d.monthBoundsMs.map(Number) : null,
+      });
+    }
+    if (section === "requests") return AdminAgg.requestCounts(db);
+    if (section === "feedback") return AdminAgg.feedbackTotals(db);
+    return AdminAgg.nutritionCounts(db);
+  }
   throw new HttpsError("invalid-argument", "Unknown section.");
 });
 
