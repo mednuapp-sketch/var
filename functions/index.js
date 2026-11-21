@@ -3231,6 +3231,26 @@ exports.getPatientCount = onCall({ enforceAppCheck: true }, async (request) => {
   return { count: agg.data().count };
 });
 
+// Totals for the admin panel (appointment counts, finance tiles). See
+// admin_aggregates.js. Appointment counts: any admin. Finance totals: roles that
+// can already read payments/settlements/refunds (director, finance, hr).
+exports.getAdminAggregates = onCall({ enforceAppCheck: true, timeoutSeconds: 60 }, async (request) => {
+  const db = getFirestore();
+  const uid = request.auth?.uid;
+  const section = String((request.data || {}).section || "");
+  if (section === "appointments") {
+    await _assertAdmin(db, uid);
+    const today = String((request.data || {}).today || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) throw new HttpsError("invalid-argument", "today must be YYYY-MM-DD.");
+    return AdminAgg.appointmentCounts(db, today);
+  }
+  if (section === "finance") {
+    await _assertAdminRole(db, uid, ["director", "finance", "hr"]);
+    return AdminAgg.financeTotals(db);
+  }
+  throw new HttpsError("invalid-argument", "Unknown section.");
+});
+
 // Every admin action that touches money or coupon/commission config writes
 // one of these. Read-only for everyone but admins (see firestore.rules) —
 // nothing else in the app ever writes to this collection.
@@ -3674,6 +3694,7 @@ function _assertBookingCollectionAllowed(col) {
 // doc) x months, plus the platform fee ONCE. The dietician's own consultationFee
 // is never charged for plan bookings. The monthly price is ALWAYS read here from
 // the diet_plans doc; the client's price is only a hint and never trusted.
+const AdminAgg = require("./admin_aggregates");
 const PlanH = require("./plan_helpers");
 const _PLAN_ERR_UPDATE = "Please update the app to buy this plan.";
 const _PLAN_ERR_UNAVAILABLE = "This plan is not available right now. Please try again later.";
@@ -6151,6 +6172,9 @@ async function _createSettlementForProvider(db, tx, { providerId, paymentDocs, e
     paymentIds: paymentDocs.map((p) => p.id),
     totalAmount,
     grossAmount,
+    // Platform fee carried by the payments in this settlement, so the admin panel
+    // can show it without downloading every payment.
+    platformFeeTotal: _round2(paymentDocs.reduce((sum, p) => sum + (typeof p.platformFee === "number" ? p.platformFee : (Number(p.commission) || 0)), 0)),
     recoveryApplied: net.recoveryApplied,
     status: "pending", // awaiting admin review — see approveSettlement
     createdAt: FieldValue.serverTimestamp(),

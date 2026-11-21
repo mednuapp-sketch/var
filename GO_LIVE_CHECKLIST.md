@@ -171,3 +171,10 @@ Also check Cloud Scheduler for the three new jobs after deploy, and Firestore `r
 - **If Firestore asks for an index on first use:** the payout queries should not need one. If it does, add the index it links to.
 - **Known limits:** a hospital's payout account is tied to the billing login that created it. If a partner edits a verified account while a request is open, the payout uses the details saved at request time, so re-check the destination before paying. The payout alert shows to every admin role.
 - **Tests:** `node functions/test/run_all.js` (36 tests) and `firestore-tests/payouts.rules.test.js` (needs Java).
+
+## Admin totals (server-side aggregates)
+The Settlements tiles and appointment counts now come from the `getAdminAggregates` function, and `getPatientCount` feeds the dashboard.
+1. Deploy the indexes first: `firebase deploy --only firestore:indexes`, then wait until all four new indexes show "Enabled" in the Firebase console (Firestore > Indexes). Until they are built, the Settlements tab automatically falls back to downloading all payments and refunds (slower, same numbers).
+2. Then deploy functions and the admin hosting.
+3. Check on the Settlements tab that the tiles match the numbers before this change (the browser console logs "finance totals unavailable" if it fell back).
+4. Known difference: the platform-fee tile sums the `platformFee` field only (the old per-payment `commission` fallback is not included; commission is always 0 in the fee-only model).

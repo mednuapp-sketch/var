@@ -4909,7 +4909,8 @@ let _revenueListener = null;
 
 function loadRevenueRealtime() {
   if (_revenueListener) _revenueListener();
-  _revenueListener = db.collection('payments').orderBy('createdAt', 'desc').onSnapshot(snap => {
+  // Latest 500 payments only (list + chart); overall totals live on the Settlements tab (server-side).
+  _revenueListener = db.collection('payments').orderBy('createdAt', 'desc').limit(500).onSnapshot(snap => {
     const payments = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     renderPaymentsTable(payments);
     buildRevenueDetailChart(payments);
@@ -5771,12 +5772,39 @@ let _apptListener        = null;
 
 function initAppointmentsListener() {
   if (_apptListener) _apptListener();
-  _apptListener = db.collection('appointments').orderBy('createdAt', 'desc').onSnapshot(snap => {
+  // Latest APPT_LIST_LIMIT appointments only (the whole collection would be
+  // downloaded into the browser at scale). Status/today totals and the badge
+  // come from the server (getAdminAggregates) and cover every appointment.
+  _apptListener = db.collection('appointments').orderBy('createdAt', 'desc').limit(APPT_LIST_LIMIT).onSnapshot(snap => {
     _allAppointments = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     updateApptStats();
     applyApptFilters();
     updateApptBadge();
+    refreshApptServerCounts();
   }, err => console.error('appointments listener', err));
+}
+
+const APPT_LIST_LIMIT = 500;
+let _apptServerCounts = null;
+let _apptCountsAt = 0;
+let _apptCountsTimer = null;
+async function refreshApptServerCounts() {
+  // Snapshot events can fire in bursts: call the server at most every 20
+  // seconds, with one trailing refresh so the last change is never missed.
+  const wait = 20000 - (Date.now() - _apptCountsAt);
+  if (wait > 0) {
+    if (!_apptCountsTimer) _apptCountsTimer = setTimeout(() => { _apptCountsTimer = null; refreshApptServerCounts(); }, wait + 50);
+    return;
+  }
+  _apptCountsAt = Date.now();
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const res = await functions.httpsCallable('getAdminAggregates')({ section: 'appointments', today });
+    const c = res && res.data && res.data.counts;
+    if (c) { _apptServerCounts = c; updateApptStats(); updateApptBadge(); }
+  } catch (err) {
+    console.warn('appointment counts (using loaded list instead)', err);
+  }
 }
 
 function updateApptStats() {
@@ -5789,12 +5817,15 @@ function updateApptStats() {
   });
   ['pending','confirmed','completed','cancelled','today'].forEach(k => {
     const el = document.getElementById(`appt-stat-${k}`);
-    if (el) el.textContent = counts[k];
+    // Server totals cover every appointment; fall back to the loaded list.
+    const server = _apptServerCounts && typeof _apptServerCounts[k] === 'number' ? _apptServerCounts[k] : null;
+    if (el) el.textContent = server !== null ? server : counts[k];
   });
 }
 
 function updateApptBadge() {
-  const pending = _allAppointments.filter(a => !a.status || a.status === 'pending').length;
+  const localPending = _allAppointments.filter(a => !a.status || a.status === 'pending').length;
+  const pending = _apptServerCounts && typeof _apptServerCounts.pending === 'number' ? _apptServerCounts.pending : localPending;
   const badge   = document.getElementById('nav-appt-count');
   if (!badge) return;
   badge.textContent   = pending;
@@ -11244,18 +11275,94 @@ let _paymentsSettlementListener = null;
 let _settlementsListener = null;
 let _refundsSettlementListener = null;
 
-function initSettlementDashboardListeners() {
-  if (_paymentsSettlementListener) _paymentsSettlementListener();
-  if (_settlementsListener) _settlementsListener();
-  if (_refundsSettlementListener) _refundsSettlementListener();
+// Server mode: tile totals come from getAdminAggregates (count/sum queries) and
+// only the latest SETTLEMENTS_LIST_LIMIT settlements are loaded, instead of
+// downloading every payment and refund. If any server total is unavailable (for
+// example a composite index is still building) the panel falls back to the
+// legacy behaviour (full payments + refunds listeners) so numbers are never wrong.
+const SETTLEMENTS_LIST_LIMIT = 200;
+let _stlServer = null;          // last good server totals (all numeric) or null
+let _stlLegacyStarted = false;
+let _stlTotalsAt = 0;
+let _stlTotalsTimer = null;
 
+function _startLegacySettlementListeners() {
+  if (_stlLegacyStarted) return;
+  _stlLegacyStarted = true;
   _paymentsSettlementListener = db.collection('payments').onSnapshot(snap => {
     allPaymentsForSettlement = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     updateSettlementStatTiles();
     renderSettlementsTable(); // Earnings/Platform fee per provider are derived from payments too
   }, err => console.error('settlements payments listener', err));
+  _refundsSettlementListener = db.collection('refunds').onSnapshot(snap => {
+    allRefundsForSettlement = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    updateSettlementStatTiles();
+  }, err => console.error('settlements refunds listener', err));
+}
 
-  _settlementsListener = db.collection('settlements').orderBy('createdAt', 'desc').onSnapshot(async snap => {
+async function refreshSettlementServerTotals() {
+  if (_stlLegacyStarted) return; // legacy mode already computes everything locally
+  const wait = 20000 - (Date.now() - _stlTotalsAt);
+  if (wait > 0) {
+    if (!_stlTotalsTimer) _stlTotalsTimer = setTimeout(() => { _stlTotalsTimer = null; refreshSettlementServerTotals(); }, wait + 50);
+    return;
+  }
+  _stlTotalsAt = Date.now();
+  try {
+    const res = await functions.httpsCallable('getAdminAggregates')({ section: 'finance' });
+    const t = res && res.data && res.data.totals;
+    const keys = ['totalRevenue', 'platformFee', 'pendingSettlement', 'couponCost', 'failedCount', 'paidSettlement', 'refundsTotal'];
+    if (t && keys.every(k => typeof t[k] === 'number')) {
+      _stlServer = t;
+      updateSettlementStatTiles();
+    } else {
+      console.warn('finance totals incomplete, using full listeners', res && res.data && res.data.errors);
+      _stlServer = null;
+      _startLegacySettlementListeners();
+    }
+  } catch (err) {
+    console.warn('finance totals unavailable, using full listeners', err);
+    _stlServer = null;
+    _startLegacySettlementListeners();
+  }
+}
+
+// Settlements created before platformFeeTotal existed need their payments to show
+// the platform fee. Fetch just those payments (by id, 10 per query), once.
+const _stlFetchedPaymentIds = new Set();
+async function ensurePaymentsForLegacySettlements() {
+  if (_stlLegacyStarted) return;
+  const need = [];
+  allSettlements.forEach(s => {
+    if (typeof s.platformFeeTotal === 'number') return;
+    (s.paymentIds || []).forEach(id => { if (!_stlFetchedPaymentIds.has(id)) need.push(id); });
+  });
+  const ids = [...new Set(need)].slice(0, 300);
+  if (!ids.length) return;
+  ids.forEach(id => _stlFetchedPaymentIds.add(id));
+  try {
+    for (let i = 0; i < ids.length; i += 10) {
+      const snap = await db.collection('payments').where(firebase.firestore.FieldPath.documentId(), 'in', ids.slice(i, i + 10)).get();
+      snap.forEach(d => { if (!allPaymentsForSettlement.some(p => p.id === d.id)) allPaymentsForSettlement.push({ id: d.id, ...d.data() }); });
+    }
+    renderSettlementsTable();
+  } catch (err) { console.warn('legacy settlement payments', err); }
+}
+
+function initSettlementDashboardListeners() {
+  if (_paymentsSettlementListener) _paymentsSettlementListener();
+  if (_settlementsListener) _settlementsListener();
+  if (_refundsSettlementListener) _refundsSettlementListener();
+  _stlLegacyStarted = false;
+
+  refreshSettlementServerTotals();
+  // Payments/refunds change without touching settlements: refresh the totals
+  // once a minute while the page is visible.
+  if (!window._stlTotalsInterval) {
+    window._stlTotalsInterval = setInterval(() => { if (document.visibilityState === 'visible') refreshSettlementServerTotals(); }, 60000);
+  }
+
+  _settlementsListener = db.collection('settlements').orderBy('createdAt', 'desc').limit(SETTLEMENTS_LIST_LIMIT).onSnapshot(async snap => {
     allSettlements = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     // Pre-resolve provider names for everything currently loaded so the
     // table renders names directly instead of flickering from providerId.
@@ -11263,12 +11370,9 @@ function initSettlementDashboardListeners() {
     await Promise.all(uniqueIds.map(resolveProviderName));
     updateSettlementStatTiles();
     renderSettlementsTable();
+    ensurePaymentsForLegacySettlements();
+    refreshSettlementServerTotals(); // a settlement changed: totals may have too
   }, err => console.error('settlements listener', err));
-
-  _refundsSettlementListener = db.collection('refunds').onSnapshot(snap => {
-    allRefundsForSettlement = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    updateSettlementStatTiles();
-  }, err => console.error('settlements refunds listener', err));
 
   loadSettlementFrequency();
   loadAmbulanceRates();
@@ -11465,6 +11569,16 @@ async function saveAmbulanceAlertMinutes() {
 }
 
 function updateSettlementStatTiles() {
+  if (_stlServer && !_stlLegacyStarted) {
+    setText('stl-total-revenue', formatCurrency(_stlServer.totalRevenue));
+    setText('stl-commission', formatCurrency(_stlServer.platformFee));
+    setText('stl-pending', formatCurrency(_stlServer.pendingSettlement));
+    setText('stl-paid', formatCurrency(_stlServer.paidSettlement));
+    setText('stl-coupon-cost', formatCurrency(_stlServer.couponCost));
+    setText('stl-refunds', formatCurrency(_stlServer.refundsTotal));
+    setText('stl-failed', _stlServer.failedCount);
+    return;
+  }
   const payments = allPaymentsForSettlement;
   const completed = payments.filter(p => p.status === 'completed');
   const totalRevenue = completed.reduce((s, p) => s + (Number(p.paidAmount) || 0), 0);
@@ -11494,9 +11608,14 @@ function paymentPlatformFee(p) {
 }
 
 function computeSettlementBreakdown(settlement) {
-  const paymentIds = new Set(settlement.paymentIds || []);
-  const related = allPaymentsForSettlement.filter(p => paymentIds.has(p.id));
-  const commission = related.reduce((s, p) => s + paymentPlatformFee(p), 0);
+  let commission;
+  if (typeof settlement.platformFeeTotal === 'number') {
+    commission = settlement.platformFeeTotal; // stored on the settlement at creation
+  } else {
+    const paymentIds = new Set(settlement.paymentIds || []);
+    const related = allPaymentsForSettlement.filter(p => paymentIds.has(p.id));
+    commission = related.reduce((s, p) => s + paymentPlatformFee(p), 0);
+  }
   const payable = Number(settlement.totalAmount) || 0;
   return { earnings: payable + commission, commission, payable };
 }

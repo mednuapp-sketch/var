@@ -25,6 +25,7 @@ expirePastDueAppointments
 expireStaleConsultations
 generateAgoraToken
 generateWeeklyQualityReport
+getAdminAggregates
 getPatientCount
 grantReferralReward
 holdSettlement
