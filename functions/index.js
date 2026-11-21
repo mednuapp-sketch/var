@@ -4,6 +4,7 @@ const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { setGlobalOptions } = require("firebase-functions/v2");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
@@ -13,6 +14,11 @@ const crypto = require("crypto");
 const { RtcTokenBuilder, RtcRole } = require("agora-token");
 
 initializeApp();
+
+// Cost / runaway protection: cap how many instances any single function can scale to.
+// A traffic spike or a bug loop can no longer scale (and bill) without limit. Raise per-function
+// with an explicit `maxInstances` in that function's options if real traffic needs more.
+setGlobalOptions({ maxInstances: 50 });
 
 // ── Incoming Consultation Alert ──────────────────────────────────────────────
 //
@@ -1475,13 +1481,18 @@ async function _resolveSlotConflict(db, appointmentId, beforeData, afterData, pr
 // bookings made before the index existed and repairs any missed trigger
 // (e.g. two appointments double-booked into one slot before this lock).
 exports.reconcileAppointmentSlots = onSchedule(
-  { schedule: "every 30 minutes", timeZone: "Asia/Kolkata" },
+  { schedule: "every 30 minutes", timeZone: "Asia/Kolkata", timeoutSeconds: 540, memory: "1GiB" },
   async () => {
     const db = getFirestore();
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()); // yyyy-MM-dd
+    const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }); // yyyy-MM-dd
+    const today = fmt.format(new Date());
+    // Bounded window (today .. +90 days) so the scan cannot grow without limit as
+    // bookings pile up. Both sides use the same window, so slots outside it are
+    // never read, never deleted.
+    const horizon = fmt.format(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000));
     const [appts, slots] = await Promise.all([
-      db.collection("appointments").where("date", ">=", today).get(),
-      db.collection("appointment_slots").where("date", ">=", today).get(),
+      db.collection("appointments").where("date", ">=", today).where("date", "<=", horizon).get(),
+      db.collection("appointment_slots").where("date", ">=", today).where("date", "<=", horizon).get(),
     ]);
     const expected = new Map();
     appts.docs.forEach((d) => {
@@ -6150,9 +6161,23 @@ async function _createSettlementForProvider(db, tx, { providerId, paymentDocs, e
   return { id: settlementRef.id, ...settlement };
 }
 
+// Drains the eligible-payments backlog in rounds of 500 (so one run is not capped
+// at 500 payments/day as volume grows). Stops when a round is not full, when a
+// round creates nothing (e.g. only provider-less payments remain, which would
+// otherwise be re-read forever), or after 20 rounds (10,000 payments) per run.
 async function _runSettlementQueueOnce(db) {
+  const all = [];
+  for (let round = 0; round < 20; round++) {
+    const { created, fetched } = await _runSettlementQueueRound(db);
+    all.push(...created);
+    if (fetched < 500 || !created.length) break;
+  }
+  return all;
+}
+
+async function _runSettlementQueueRound(db) {
   const eligibleSnap = await db.collection("payments").where("settlementStatus", "==", "eligible").limit(500).get();
-  if (eligibleSnap.empty) return [];
+  if (eligibleSnap.empty) return { created: [], fetched: 0 };
 
   const byProvider = new Map();
   eligibleSnap.docs.forEach((d) => {
@@ -6186,14 +6211,14 @@ async function _runSettlementQueueOnce(db) {
       }).catch(() => {});
     }
   }
-  return created;
+  return { created, fetched: eligibleSnap.size };
 }
 
 // Runs on the admin-configured schedule (settlement_config/global.frequency).
 // "Manual" frequency skips the scheduled run entirely — admins use
 // runManualSettlementBatch instead, which calls the exact same batching
 // logic so both paths behave identically.
-exports.runSettlementQueue = onSchedule({ schedule: "every 24 hours", timeZone: "UTC" }, async () => {
+exports.runSettlementQueue = onSchedule({ schedule: "every 24 hours", timeZone: "UTC", timeoutSeconds: 540 }, async () => {
   const db = getFirestore();
   const configSnap = await db.collection("settlement_config").doc("global").get();
   const frequency = configSnap.exists ? configSnap.get("frequency") : "daily";
@@ -13144,19 +13169,19 @@ function _istNowParts() {
   };
 }
 
-exports.sendDueWaterReminders = onSchedule({ schedule: "every 15 minutes", timeZone: "Asia/Kolkata" }, async () => {
+exports.sendDueWaterReminders = onSchedule({ schedule: "every 15 minutes", timeZone: "Asia/Kolkata", timeoutSeconds: 540, memory: "512MiB" }, async () => {
   const db = getFirestore();
   const messaging = getMessaging();
   const { dateKey, minutesOfDay } = _istNowParts();
 
   // `settings` is also the parent of period-tracker settings docs (same
   // subcollection name, different doc ID) — filtered out below by doc.ref.id.
-  const snap = await db.collectionGroup("settings")
-    .where("remindersEnabled", "==", true)
-    .get();
+  // Streamed and processed in chunks of 100 so memory and push concurrency stay
+  // flat no matter how many users have reminders enabled.
+  const query = db.collectionGroup("settings").where("remindersEnabled", "==", true);
 
   let sent = 0;
-  await Promise.all(snap.docs.map(async (doc) => {
+  const processDoc = async (doc) => {
     if (doc.ref.id !== "water") return;
     const w = doc.data();
     const uid = doc.ref.parent.parent?.id;
@@ -13192,7 +13217,16 @@ exports.sendDueWaterReminders = onSchedule({ schedule: "every 15 minutes", timeZ
     });
     await doc.ref.update({ lastSentSlotKey: slotKey }).catch(() => {});
     sent++;
-  }));
+  };
+  let chunk = [];
+  for await (const doc of query.stream()) {
+    chunk.push(doc);
+    if (chunk.length >= 100) {
+      await Promise.all(chunk.map(processDoc));
+      chunk = [];
+    }
+  }
+  if (chunk.length) await Promise.all(chunk.map(processDoc));
   console.log(`sendDueWaterReminders: sent ${sent}`);
 });
 
