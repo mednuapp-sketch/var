@@ -1882,18 +1882,36 @@ onDoctorTypeChange();
 //   PATIENTS  (real-time — reads from 'users' collection)
 // ============================================
 let allPatients = [];
+const PATIENTS_PAGE_LIMIT = 500;
 let _patientsListener = null;
 
 function loadPatients() {
   if (_patientsListener) _patientsListener();
+  // Latest PATIENTS_PAGE_LIMIT patients only: listening to the whole collection
+  // downloads every patient into the browser at scale. Older patients are
+  // reachable through the global search (server-side name prefix query).
+  // The overview total comes from the getPatientCount function, not this list.
   _patientsListener = db.collection('users')
     .orderBy('createdAt', 'desc')
+    .limit(PATIENTS_PAGE_LIMIT)
     .onSnapshot(snap => {
       allPatients = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       filterPatients();
       buildPatientChart(allPatients);
-      // keep overview stat in sync
-      document.getElementById('stat-patients').textContent = allPatients.length.toLocaleString();
+      const tbl = document.getElementById('patients-tbody');
+      const wrap = tbl && tbl.closest('table');
+      if (wrap) {
+        let note = document.getElementById('patients-limit-note');
+        if (!note) {
+          note = document.createElement('div');
+          note.id = 'patients-limit-note';
+          note.style.cssText = 'font-size:12px;color:#6b7280;padding:8px 4px;';
+          wrap.parentNode.insertBefore(note, wrap);
+        }
+        note.textContent = snap.size >= PATIENTS_PAGE_LIMIT
+          ? 'Showing the latest ' + PATIENTS_PAGE_LIMIT + ' patients. Use the global search to find any other patient.'
+          : '';
+      }
     }, err => console.error('Patients load error:', err));
 }
 
@@ -4781,13 +4799,22 @@ function initOverviewRealtime() {
     }, err => console.error('doctors listener', err))
   );
 
-  // Patients count — realtime
-  _overviewUnsubscribes.push(
-    db.collection('users').onSnapshot(snap => {
+  // Patients count: a server-side count (getPatientCount) refreshed every 60s.
+  // Listening to the whole `users` collection would download every patient
+  // document into the panel (and re-send on every change) at scale.
+  const refreshPatientCount = async () => {
+    try {
+      const res = await functions.httpsCallable('getPatientCount')();
       const el = document.getElementById('stat-patients');
-      if (el) { el.textContent = snap.size.toLocaleString(); el.classList.add('stat-updated'); setTimeout(() => el.classList.remove('stat-updated'), 500); }
-    }, err => console.error('users listener', err))
-  );
+      if (el && res && res.data && typeof res.data.count === 'number') {
+        el.textContent = res.data.count.toLocaleString();
+        el.classList.add('stat-updated'); setTimeout(() => el.classList.remove('stat-updated'), 500);
+      }
+    } catch (err) { console.warn('patient count', err); }
+  };
+  refreshPatientCount();
+  const patientCountTimer = setInterval(refreshPatientCount, 60000);
+  _overviewUnsubscribes.push(() => clearInterval(patientCountTimer));
 
   // Revenue this month -- realtime
   const now = new Date();

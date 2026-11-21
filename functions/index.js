@@ -3221,6 +3221,16 @@ async function _assertAdminRole(db, uid, allowedRoles) {
   return snap;
 }
 
+// Dashboard patient count. The admin panel used to listen to the whole `users`
+// collection just to show this number (downloads every user, re-sent on every
+// change). A server-side count aggregation reads ~1 billed unit per 1000 docs.
+exports.getPatientCount = onCall({ enforceAppCheck: true }, async (request) => {
+  const db = getFirestore();
+  await _assertAdmin(db, request.auth?.uid);
+  const agg = await db.collection("users").count().get();
+  return { count: agg.data().count };
+});
+
 // Every admin action that touches money or coupon/commission config writes
 // one of these. Read-only for everyone but admins (see firestore.rules) —
 // nothing else in the app ever writes to this collection.
