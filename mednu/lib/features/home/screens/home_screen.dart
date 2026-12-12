@@ -1075,6 +1075,7 @@ class _RecordsBodyState extends State<_RecordsBody> with SingleTickerProviderSta
         .collection('reports')
         .where('patientId', isEqualTo: uid)
         .orderBy('createdAt', descending: true)
+        .limit(50)
         .snapshots()
         .listen((snap) {
       if (!mounted) return;
@@ -1096,6 +1097,7 @@ class _RecordsBodyState extends State<_RecordsBody> with SingleTickerProviderSta
         .collection('prescriptions')
         .where('patientId', isEqualTo: uid)
         .orderBy('createdAt', descending: true)
+        .limit(50)
         .snapshots()
         .listen((snap) {
       if (!mounted) return;
@@ -1118,6 +1120,7 @@ class _RecordsBodyState extends State<_RecordsBody> with SingleTickerProviderSta
         .where('patientId', isEqualTo: uid)
         .where('status', isEqualTo: 'ended')
         .orderBy('createdAt', descending: true)
+        .limit(50)
         .snapshots()
         .listen((snap) {
       if (!mounted) return;
@@ -2262,7 +2265,9 @@ class _NavItem extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: EdgeInsets.symmetric(
+            horizontal: MediaQuery.sizeOf(context).width < 360 ? 8 : 14,
+            vertical: 8),
         decoration: BoxDecoration(
           color: isActive
               ? (isDark
@@ -2326,7 +2331,9 @@ class _NavPushItem extends StatelessWidget {
       },
       behavior: HitTestBehavior.opaque,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: EdgeInsets.symmetric(
+            horizontal: MediaQuery.sizeOf(context).width < 360 ? 8 : 14,
+            vertical: 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

@@ -75,6 +75,7 @@ class HospitalAppointmentService {
       .collection('hospital_appointments')
       .where('hospitalId', isEqualTo: hospitalId)
       .orderBy('createdAt', descending: true)
+      .limit(200) // Scale: newest 200 only
       .snapshots()
       .map((s) => s.docs.map(HospitalAppointment.fromFirestore).toList());
 

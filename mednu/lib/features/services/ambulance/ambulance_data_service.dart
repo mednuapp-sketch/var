@@ -48,6 +48,7 @@ class AmbulanceDataService {
   static Stream<List<AmbulanceEntry>> stream() => _db
       .collection('ambulances')
       .where('isAvailable', isEqualTo: true)
+      .limit(300)
       .snapshots()
       .map((s) => s.docs.map(AmbulanceEntry.fromFirestore).toList());
 
@@ -55,6 +56,7 @@ class AmbulanceDataService {
   // status is always respected, including docs saved before those fields existed.
   static Stream<List<AmbulanceEntry>> availableStream() => _db
       .collection('ambulances')
+      .limit(300)
       .snapshots()
       .map((s) => s.docs
           .map(AmbulanceEntry.fromFirestore)

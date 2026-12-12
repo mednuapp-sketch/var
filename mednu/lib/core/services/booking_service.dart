@@ -116,6 +116,7 @@ class BookingService {
         .collection('service_requests')
         .where('patientId', isEqualTo: uid)
         .orderBy('createdAt', descending: true)
+        .limit(100)
         .snapshots()
         .map((s) => s.docs.map((d) => {'id': d.id, ...d.data()}).toList());
   }

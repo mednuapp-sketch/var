@@ -637,6 +637,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
                       .collection('consultations')
                       .where('status', isEqualTo: 'pending')
                       .where('doctorId', isEqualTo: DoctorAuthService.currentUid ?? '')
+                      .limit(20)
                       .snapshots(),
                   builder: (context, snap) {
                     final count = snap.data?.docs.length ?? 0;
@@ -1001,6 +1002,10 @@ class _AppointmentsTabState extends State<_AppointmentsTab> with SingleTickerPro
           stream: FirebaseFirestore.instance
               .collection('appointments')
               .where('doctorId', isEqualTo: uid)
+              // Scale: bounded to the most recent appointments (index
+              // doctorId+createdAt exists) instead of the whole career history.
+              .orderBy('createdAt', descending: true)
+              .limit(300)
               .snapshots(),
           builder: (context, snap) {
             if (snap.connectionState == ConnectionState.waiting) {
@@ -2067,6 +2072,8 @@ class _EarningsTab extends StatelessWidget {
       stream: FirebaseFirestore.instance
           .collection('appointments')
           .where('doctorId', isEqualTo: uid)
+          .orderBy('createdAt', descending: true)
+          .limit(300)
           .snapshots(),
       builder: (context, snap) {
         final allDocs = snap.data?.docs ?? [];

@@ -300,6 +300,7 @@ class LabBookingService {
     return _db
         .collection('diagnostic_bookings')
         .where('labId', isEqualTo: labId)
+        .orderBy('createdAt', descending: true).limit(200)
         .snapshots();
   }
 }

@@ -1184,6 +1184,7 @@ class _OrderSupportSheetState extends State<_OrderSupportSheet> {
               stream: FirebaseFirestore.instance
                   .collection(_chatPath)
                   .orderBy('timestamp', descending: false)
+                  .limitToLast(200)
                   .snapshots(),
               builder: (context, snap) {
                 if (snap.connectionState == ConnectionState.waiting) {

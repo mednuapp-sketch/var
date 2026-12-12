@@ -38,6 +38,10 @@ class _DoctorEarningsScreenState extends State<DoctorEarningsScreen> {
           stream: FirebaseFirestore.instance
               .collection('appointments')
               .where('doctorId', isEqualTo: uid)
+              // Scale: bounded to the newest 500 (index doctorId+createdAt);
+              // the UI only uses the last 365 days anyway.
+              .orderBy('createdAt', descending: true)
+              .limit(500)
               .snapshots(),
           builder: (context, snap) {
             if (snap.connectionState == ConnectionState.waiting && !snap.hasData) {

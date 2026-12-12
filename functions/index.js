@@ -369,7 +369,7 @@ exports.onSeriousComplaint = onDocumentCreated(
 // reviews, and appointments into a structured quality report stored in
 // weekly_quality_reports. Normal poor ratings go here — not as realtime alerts.
 exports.generateWeeklyQualityReport = onSchedule(
-  { schedule: "0 8 * * 1", timeZone: "Asia/Kolkata" },
+  { schedule: "0 8 * * 1", timeZone: "Asia/Kolkata", timeoutSeconds: 540, memory: "1GiB" },
   async () => {
     const db = getFirestore();
     const now = new Date();
@@ -1903,7 +1903,9 @@ exports.onPregnancyCheckupStatusChange = onDocumentUpdated(
 // The in-app notification is written by the admin panel separately; this
 // function only handles the FCM push delivery.
 exports.onBroadcastCreated = onDocumentCreated(
-  "broadcasts/{broadcastId}",
+  // Fan-out to every user token: the 60s default timeout / 256MiB would kill a
+  // large broadcast part-way. Raised so a 1M-token send can finish.
+  { document: "broadcasts/{broadcastId}", timeoutSeconds: 540, memory: "1GiB" },
   async (event) => {
     const snap = event.data;
     if (!snap) return;
@@ -7501,6 +7503,13 @@ async function _failPoolJobIfAllDeclined(db, collection, profileCollection, docI
   const declined = Array.isArray(after.declinedBy) ? after.declinedBy : [];
   if (declined.length === 0 || declined.length === (Array.isArray(before.declinedBy) ? before.declinedBy.length : 0)) return;
 
+  // Cheap pre-check: the "every active provider declined" condition can only hold
+  // if there are at least as many declines as active providers. A count aggregate
+  // (~1 read per 1000 entries) avoids listing every active profile on each decline.
+  try {
+    const activeCount = (await db.collection(profileCollection).where("status", "==", "active").count().get()).data().count;
+    if (activeCount === 0 || declined.length < activeCount) return;
+  } catch (_) { /* fall through to the full check */ }
   const activeSnap = await db.collection(profileCollection).where("status", "==", "active").select().get();
   if (activeSnap.empty) return;
   const declinedSet = new Set(declined);
@@ -13220,6 +13229,10 @@ exports.sendDueWaterReminders = onSchedule({ schedule: "every 15 minutes", timeZ
   const db = getFirestore();
   const messaging = getMessaging();
   const { dateKey, minutesOfDay } = _istNowParts();
+
+  // Outside the 9:00-23:00 window no slot can match, so skip the (very large)
+  // collection-group scan entirely.
+  if (minutesOfDay >= _WATER_WINDOW_END_MINUTES || minutesOfDay + _WATER_TICK_MINUTES <= _WATER_WINDOW_START_MINUTES) return;
 
   // `settings` is also the parent of period-tracker settings docs (same
   // subcollection name, different doc ID) — filtered out below by doc.ref.id.

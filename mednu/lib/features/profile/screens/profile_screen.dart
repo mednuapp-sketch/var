@@ -840,6 +840,7 @@ class _FavouriteDoctorsCard extends StatelessWidget {
               .collection('users')
               .doc(uid)
               .collection('favourite_doctors')
+              .limit(100)
               .snapshots()
           : const Stream.empty(),
       builder: (context, snap) {

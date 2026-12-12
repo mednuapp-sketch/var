@@ -45,6 +45,7 @@ class FavouriteDoctorsScreen extends StatelessWidget {
                   .doc(_uid)
                   .collection('favourite_doctors')
                   .orderBy('savedAt', descending: true)
+                  .limit(100)
                   .snapshots(),
               builder: (context, snap) {
                 if (snap.connectionState == ConnectionState.waiting) {

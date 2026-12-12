@@ -1124,6 +1124,7 @@ class _GuestConsultationChatState extends State<_GuestConsultationChat> {
               stream: GuestFirebase.firestore
                   .collection(_chatPath)
                   .orderBy('timestamp', descending: false)
+                  .limitToLast(200)
                   .snapshots(),
               builder: (context, snap) {
                 if (snap.connectionState == ConnectionState.waiting) {

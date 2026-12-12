@@ -212,6 +212,8 @@ final payoutRequestsProvider = StreamProvider<List<PayoutRequest>>((ref) async* 
   yield* FirebaseFirestore.instance
       .collection('settlements')
       .where('providerId', isEqualTo: id)
+      .orderBy('createdAt', descending: true)
+      .limit(50)
       .snapshots()
       .map((snap) {
     final list = <PayoutRequest>[];

@@ -15,6 +15,7 @@ class PhysiotherapistService {
         .collection('physiotherapists')
         .where('isAvailable', isEqualTo: true)
         .orderBy('totalSessions', descending: true)
+        .limit(100)
         .snapshots()
         .map((s) => s.docs.map((d) => PhysiotherapistModel.fromFirestore(d)).toList());
   }

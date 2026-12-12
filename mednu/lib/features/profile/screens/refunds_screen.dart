@@ -56,6 +56,7 @@ class _RefundsList extends StatelessWidget {
           .doc(uid)
           .collection('refunds')
           .orderBy('createdAt', descending: true)
+          .limit(100)
           .snapshots(),
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) {

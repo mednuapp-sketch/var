@@ -143,7 +143,7 @@ class _PayoutActionsPanelState extends ConsumerState<PayoutActionsPanel> {
             _LinkRow(
               icon: Icons.receipt_long_rounded,
               title: 'Payout requests',
-              value: reqs.isLoading
+              value: reqs.isLoading && !reqs.hasValue
                   ? 'Loading...'
                   : reqs.hasError
                       ? 'Could not load'

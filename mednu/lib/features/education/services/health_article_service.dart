@@ -54,6 +54,7 @@ class HealthArticleService {
 
   static Stream<List<HealthArticle>> stream() => _db
       .collection('health_articles')
+      .limit(200)
       .snapshots()
       .map((s) => s.docs
           .map(HealthArticle.fromFirestore)

@@ -24,6 +24,23 @@ class _PharmacyScreenState extends ConsumerState<PharmacyScreen> {
   String _search = '';
   String _cityFilter = '';
 
+  // Streams are created once (not per rebuild) and bounded.
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _pharmaciesStream =
+      FirebaseFirestore.instance
+          .collection('pharmacy_profiles')
+          .where('status', isEqualTo: 'active')
+          .limit(300)
+          .snapshots();
+  // The catalogue is only needed once the user types a search, so it is not
+  // read at all until then.
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _catalogueStream;
+  Stream<QuerySnapshot<Map<String, dynamic>>> _catalogue() =>
+      _catalogueStream ??= FirebaseFirestore.instance
+          .collection('medicines_catalogue')
+          .where('isActive', isEqualTo: true)
+          .limit(1000)
+          .snapshots();
+
   /// Maps one `pharmacy_profiles/{uid}` doc into the shape `_PharmacyCard`
   /// renders. Only real, registered data is ever shown here — no fabricated
   /// opening hours or "Open now" status, since pharmacies never submit that
@@ -177,10 +194,9 @@ class _PharmacyScreenState extends ConsumerState<PharmacyScreen> {
           // space instead of hugging the left edge above a wall of blank
           // background.
           StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: FirebaseFirestore.instance
-                .collection('medicines_catalogue')
-                .where('isActive', isEqualTo: true)
-                .snapshots(),
+            stream: _search.trim().isEmpty
+                ? const Stream<QuerySnapshot<Map<String, dynamic>>>.empty()
+                : _catalogue(),
             builder: (context, medSnap) {
               final q = _search.trim().toLowerCase();
               final matchingPharmacyIds = q.isEmpty
@@ -197,10 +213,7 @@ class _PharmacyScreenState extends ConsumerState<PharmacyScreen> {
                       .toSet();
 
               return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: FirebaseFirestore.instance
-                    .collection('pharmacy_profiles')
-                    .where('status', isEqualTo: 'active')
-                    .snapshots(),
+                stream: _pharmaciesStream,
                 builder: (context, snap) {
                   if (!snap.hasData) {
                     return const SliverToBoxAdapter(

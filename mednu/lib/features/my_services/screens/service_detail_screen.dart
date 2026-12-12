@@ -2093,6 +2093,7 @@ class _SupportChatSheetState extends State<_SupportChatSheet> {
               stream: FirebaseFirestore.instance
                   .collection(_chatPath)
                   .orderBy('ts')
+                  .limitToLast(200)
                   .snapshots(),
               builder: (_, snap) {
                 final docs = snap.data?.docs ?? [];

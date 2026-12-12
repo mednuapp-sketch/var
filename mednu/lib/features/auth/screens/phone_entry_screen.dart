@@ -489,13 +489,13 @@ class _PhoneEntryScreenState extends ConsumerState<PhoneEntryScreen>
     try {
       await ref.read(authProvider.notifier).sendOtp(fullPhone);
       if (!mounted) return;
-      context.push(AppRoutes.otp, extra: {
+      this.context.push(AppRoutes.otp, extra: {
         'phone': fullPhone,
         'isExistingUser': !_isRegisterMode,
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(
         content: Text(e.toString().replaceFirst('Exception: ', '')),
       ));
     } finally {

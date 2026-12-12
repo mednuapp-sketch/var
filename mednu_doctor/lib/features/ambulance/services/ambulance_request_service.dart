@@ -44,6 +44,7 @@ class AmbulanceRequestService {
     return _db
         .collection('ambulance_requests')
         .where('ambulanceId', isEqualTo: ambulanceId)
+        .orderBy('createdAt', descending: true).limit(200)
         .snapshots();
   }
 

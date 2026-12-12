@@ -172,6 +172,8 @@ class _AppointmentScreenState extends State<AppointmentScreen>
             stream: FirebaseFirestore.instance
                 .collection('appointments')
                 .where('patientId', isEqualTo: uid)
+                .orderBy('createdAt', descending: true)
+                .limit(100)
                 .snapshots(),
             builder: (context, apptSnap) {
               return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -179,6 +181,7 @@ class _AppointmentScreenState extends State<AppointmentScreen>
                 stream: FirebaseFirestore.instance
                     .collection('hospital_appointments')
                     .where('patientId', isEqualTo: uid)
+                    .limit(100)
                     .snapshots(),
                 builder: (context, hospSnap) {
                   return _buildAppointmentsBody(context, apptSnap, hospSnap);

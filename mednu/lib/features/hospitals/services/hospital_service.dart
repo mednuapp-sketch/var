@@ -61,6 +61,7 @@ class HospitalService {
   // (saved before the field existed) are treated as enabled.
   static Stream<List<Hospital>> stream() => _db
       .collection('hospitals')
+      .limit(300)
       .snapshots()
       .map((s) => s.docs
           .map(Hospital.fromFirestore)
@@ -69,6 +70,7 @@ class HospitalService {
 
   static Stream<List<Hospital>> emergencyStream() => _db
       .collection('hospitals')
+      .limit(300)
       .snapshots()
       .map((s) => s.docs
           .map(Hospital.fromFirestore)

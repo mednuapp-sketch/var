@@ -73,6 +73,7 @@ class PharmacyOrderService {
     return _db
         .collection('pharmacy_orders')
         .where('pharmacyId', isEqualTo: pharmacyId)
+        .orderBy('createdAt', descending: true).limit(200)
         .snapshots();
   }
 

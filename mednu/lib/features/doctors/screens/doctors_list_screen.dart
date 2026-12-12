@@ -789,7 +789,7 @@ class _LocationMode {
 // ─────────────────────────────────────────────────────────────
 //  Doctor list view (StreamBuilder)
 // ─────────────────────────────────────────────────────────────
-class _DoctorListView extends StatelessWidget {
+class _DoctorListView extends StatefulWidget {
   final String specialty;
   final String search;
   final _FilterState filters;
@@ -809,22 +809,80 @@ class _DoctorListView extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  State<_DoctorListView> createState() => _DoctorListViewState();
+}
+
+class _DoctorListViewState extends State<_DoctorListView> {
+  late Stream<QuerySnapshot<Map<String, dynamic>>> _stream;
+
+  // Bounded read: never pull every doctor in the collection.
+  static const int _maxDoctors = 300;
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> _buildStream() {
     Query<Map<String, dynamic>> q = FirebaseFirestore.instance
         .collection('doctors')
         .where('status', isEqualTo: 'active');
-
-    if (specialty != 'All') {
-      // A specific chip is always drawn from the active specialty list, so
-      // when browsing therapists only it's already scoped to a therapy
-      // specialty — no need to also apply the broader whereIn below.
-      q = q.where('specialty', isEqualTo: specialty);
-    } else if (therapistsOnly) {
+    if (widget.specialty != 'All') {
+      q = q.where('specialty', isEqualTo: widget.specialty);
+    } else if (widget.therapistsOnly) {
       q = q.where('specialty', whereIn: kTherapySpecialties);
     }
+    return q.limit(_maxDoctors).snapshots();
+  }
 
+  @override
+  void initState() {
+    super.initState();
+    _stream = _buildStream();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DoctorListView old) {
+    super.didUpdateWidget(old);
+    if (old.specialty != widget.specialty ||
+        old.therapistsOnly != widget.therapistsOnly) {
+      _stream = _buildStream();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _DoctorListBody(
+        stream: _stream,
+        specialty: widget.specialty,
+        search: widget.search,
+        filters: widget.filters,
+        locationMode: widget.locationMode,
+        isInPerson: widget.isInPerson,
+        therapistsOnly: widget.therapistsOnly,
+        duration: widget.duration,
+      );
+}
+
+class _DoctorListBody extends StatelessWidget {
+  final Stream<QuerySnapshot<Map<String, dynamic>>> stream;
+  final String specialty;
+  final String search;
+  final _FilterState filters;
+  final _LocationMode locationMode;
+  final bool isInPerson;
+  final bool therapistsOnly;
+  final int? duration;
+
+  const _DoctorListBody({
+    required this.stream,
+    required this.specialty,
+    required this.search,
+    required this.filters,
+    required this.locationMode,
+    this.isInPerson = false,
+    this.therapistsOnly = false,
+    this.duration,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: q.snapshots(),
+      stream: stream,
       builder: (context, snap) {
         // `q.snapshots()` is a new stream on every rebuild (each search
         // keystroke / filter tap), which flips the state back to `waiting`

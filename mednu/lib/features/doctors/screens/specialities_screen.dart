@@ -258,19 +258,29 @@ class _SpecialtyCard extends StatelessWidget {
   }
 }
 
-class _DoctorCountBadge extends StatelessWidget {
+class _DoctorCountBadge extends StatefulWidget {
   final String specialty;
   const _DoctorCountBadge({required this.specialty});
 
   @override
+  State<_DoctorCountBadge> createState() => _DoctorCountBadgeState();
+}
+
+class _DoctorCountBadgeState extends State<_DoctorCountBadge> {
+  // Server-side count() aggregate: one cheap read instead of streaming every
+  // doctor document for the specialty.
+  late final Future<AggregateQuerySnapshot> _count = FirebaseFirestore.instance
+      .collection('doctors')
+      .where('specialty', isEqualTo: widget.specialty)
+      .count()
+      .get();
+
+  @override
   Widget build(BuildContext context) {
-    return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('doctors')
-          .where('specialty', isEqualTo: specialty)
-          .snapshots(),
+    return FutureBuilder<AggregateQuerySnapshot>(
+      future: _count,
       builder: (_, snap) {
-        final count = snap.data?.docs.length ?? 0;
+        final count = snap.data?.count ?? 0;
         if (count == 0 && snap.connectionState == ConnectionState.waiting) {
           return SizedBox(height: R.h(context, 14));
         }

@@ -38,7 +38,11 @@ class CounsellingSessionService {
   /// Every session this counsellor has claimed. Deliberately unordered
   /// (sorted client-side) so it needs no extra composite index.
   static Stream<QuerySnapshot<Map<String, dynamic>>> mySessionsStream(String counsellorId) {
-    return _sessions.where('counsellorId', isEqualTo: counsellorId).snapshots();
+    // Scale: newest 200 only (needs counsellorId+createdAt index).
+    return _sessions
+        .where('counsellorId', isEqualTo: counsellorId)
+        .orderBy('createdAt', descending: true).limit(200)
+        .snapshots();
   }
 
   static Stream<DocumentSnapshot<Map<String, dynamic>>> sessionStream(String sessionId) =>

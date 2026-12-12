@@ -24,7 +24,10 @@ import 'wallet_repository.dart';
 /// comment for the full reasoning). Nutritionist/hospital never had an
 /// equivalent legacy ledger, so they don't need the merge.
 final walletRepositoryProvider = Provider<WalletRepository>((ref) {
-  final role = ref.watch(roleEngineProvider).activeRole;
+  // select(): rebuild only when the active role itself changes. Watching the
+  // whole role state recreated the repository on any unrelated role-state
+  // emission, restarting every wallet/payout stream and flashing "Loading...".
+  final role = ref.watch(roleEngineProvider.select((s) => s.activeRole));
   switch (role) {
     case AppRole.doctor:
     case AppRole.lab:

@@ -55,6 +55,7 @@ class HospitalDiscountService {
   static Stream<List<HospitalBillDiscount>> streamActive() => _db
       .collection('hospital_bill_discounts')
       .where('isEnabled', isEqualTo: true)
+      .limit(200)
       .snapshots()
       .map((s) => s.docs.map(HospitalBillDiscount.fromFirestore).toList());
 }

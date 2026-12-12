@@ -160,6 +160,7 @@ class ReferralService {
         .collection('referrals')
         .where('referrerId', isEqualTo: _uid)
         .orderBy('createdAt', descending: true)
+        .limit(100)
         .snapshots()
         .map((snap) => snap.docs.map(ReferralRecord.fromDoc).toList());
   }
@@ -167,25 +168,31 @@ class ReferralService {
   // ── Stream referral stats for current user ────────────
   Stream<Map<String, dynamic>> myStatsStream() {
     if (_uid.isEmpty) return Stream.value({'total': 0, 'rewarded': 0, 'pending': 0, 'earned': 0.0});
-    return _db
-        .collection('referrals')
-        .where('referrerId', isEqualTo: _uid)
+    // Server-side aggregates (count/sum) instead of downloading every
+    // referral doc. Re-run whenever the newest referral changes.
+    final base = _db.collection('referrals').where('referrerId', isEqualTo: _uid);
+    return base
+        .orderBy('createdAt', descending: true)
+        .limit(1)
         .snapshots()
-        .map((snap) {
-      int total = snap.size;
-      int rewarded = 0;
-      int pending = 0;
-      double earned = 0.0;
-      for (final doc in snap.docs) {
-        final d = doc.data();
-        if (d['status'] == 'rewarded') {
-          rewarded++;
-          earned += (d['referrerRewardAmount'] as num?)?.toDouble() ?? 0.0;
-        } else {
-          pending++;
-        }
-      }
-      return {'total': total, 'rewarded': rewarded, 'pending': pending, 'earned': earned};
+        .asyncMap((_) async {
+      final results = await Future.wait([
+        base.count().get(),
+        base.where('status', isEqualTo: 'rewarded').aggregate(
+              count(),
+              sum('referrerRewardAmount'),
+            ).get(),
+      ]);
+      final total = results[0].count ?? 0;
+      final rw = results[1];
+      final rewarded = rw.count ?? 0;
+      final earned = rw.getSum('referrerRewardAmount')?.toDouble() ?? 0.0;
+      return <String, dynamic>{
+        'total': total,
+        'rewarded': rewarded,
+        'pending': total - rewarded,
+        'earned': earned,
+      };
     });
   }
 

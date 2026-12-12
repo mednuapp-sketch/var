@@ -38,7 +38,11 @@ class PhysioSessionService {
   /// Every session this physiotherapist has claimed. Deliberately unordered
   /// (sorted client-side) so it needs no extra composite index.
   static Stream<QuerySnapshot<Map<String, dynamic>>> mySessionsStream(String physiotherapistId) {
-    return _sessions.where('physiotherapistId', isEqualTo: physiotherapistId).snapshots();
+    // Scale: newest 200 only (needs physiotherapistId+createdAt index).
+    return _sessions
+        .where('physiotherapistId', isEqualTo: physiotherapistId)
+        .orderBy('createdAt', descending: true).limit(200)
+        .snapshots();
   }
 
   static Stream<DocumentSnapshot<Map<String, dynamic>>> sessionStream(String sessionId) =>

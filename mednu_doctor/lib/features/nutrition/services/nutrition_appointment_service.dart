@@ -19,7 +19,10 @@ class NutritionAppointmentService {
       _db.collection('nutrition_appointments');
 
   static Stream<QuerySnapshot<Map<String, dynamic>>> myAppointmentsStream(String nutritionistId) {
-    return _appointments.where('nutritionistId', isEqualTo: nutritionistId).snapshots();
+    return _appointments
+        .where('nutritionistId', isEqualTo: nutritionistId)
+        .orderBy('createdAt', descending: true).limit(200)
+        .snapshots();
   }
 
   static Stream<DocumentSnapshot<Map<String, dynamic>>> appointmentStream(String id) =>

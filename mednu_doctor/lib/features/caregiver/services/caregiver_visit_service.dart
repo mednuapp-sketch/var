@@ -51,7 +51,11 @@ class CaregiverVisitService {
   /// declared — the same trade-off `LabBookingService.myAllBookingsStream`
   /// makes.
   static Stream<QuerySnapshot<Map<String, dynamic>>> myVisitsStream(String caregiverId) {
-    return _visits.where('caregiverId', isEqualTo: caregiverId).snapshots();
+    // Scale: newest 200 only (needs caregiverId+createdAt index).
+    return _visits
+        .where('caregiverId', isEqualTo: caregiverId)
+        .orderBy('createdAt', descending: true).limit(200)
+        .snapshots();
   }
 
   static Stream<DocumentSnapshot<Map<String, dynamic>>> visitStream(String visitId) =>

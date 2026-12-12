@@ -1627,6 +1627,7 @@ class _ConsultationChatState extends State<_ConsultationChat> {
               stream: FirebaseFirestore.instance
                   .collection(_chatPath)
                   .orderBy('timestamp', descending: false)
+                  .limitToLast(200)
                   .snapshots(),
               builder: (context, snap) {
                 if (snap.connectionState == ConnectionState.waiting) {

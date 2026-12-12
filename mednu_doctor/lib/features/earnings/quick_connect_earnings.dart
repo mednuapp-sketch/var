@@ -30,6 +30,9 @@ class QuickConnectEarnings {
       .instance
       .collection('consultations')
       .where('doctorId', isEqualTo: uid)
+      // Scale: newest 300 only (index doctorId+createdAt exists).
+      .orderBy('createdAt', descending: true)
+      .limit(300)
       .snapshots()
       .map((snap) {
         final out = <EarningEntry>[];

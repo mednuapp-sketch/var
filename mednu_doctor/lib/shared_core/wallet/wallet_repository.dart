@@ -352,6 +352,8 @@ class SettlementWithLegacyWalletRepository implements WalletRepository {
         legacySub = _db
             .collection(_legacyCollection)
             .where(_legacyProviderIdField, isEqualTo: uid)
+            .orderBy('createdAt', descending: true)
+            .limit(100)
             .snapshots()
             .listen((snap) {
           legacyTransactions = snap.docs.map(_toLegacyTransaction).toList();

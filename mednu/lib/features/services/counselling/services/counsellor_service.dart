@@ -14,6 +14,7 @@ class CounsellorService {
         .collection('counsellors')
         .where('isAvailable', isEqualTo: true)
         .orderBy('rating', descending: true)
+        .limit(100)
         .snapshots()
         .map((s) => s.docs.map((d) => CounsellorModel.fromFirestore(d)).toList());
   }

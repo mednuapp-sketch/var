@@ -40,6 +40,7 @@ final unavailablePharmacyIdsProvider = StreamProvider<Set<String>>((ref) {
   return FirebaseFirestore.instance
       .collection('pharmacy_profiles')
       .where('status', isEqualTo: 'active')
+      .where('acceptingOrders', isEqualTo: false)
       .snapshots()
       .map((s) => _notAcceptingIds(s, 'acceptingOrders'));
 });
@@ -48,6 +49,7 @@ final unavailableLabIdsProvider = StreamProvider<Set<String>>((ref) {
   return FirebaseFirestore.instance
       .collection('lab_profiles')
       .where('status', isEqualTo: 'active')
+      .where('acceptingBookings', isEqualTo: false)
       .snapshots()
       .map((s) => _notAcceptingIds(s, 'acceptingBookings'));
 });
@@ -56,6 +58,7 @@ final unavailableEquipmentVendorIdsProvider = StreamProvider<Set<String>>((ref) 
   return FirebaseFirestore.instance
       .collection('equipment_vendors')
       .where('isEnabled', isEqualTo: true)
+      .where('acceptingOrders', isEqualTo: false)
       .snapshots()
       .map((s) => _notAcceptingIds(s, 'acceptingOrders'));
 });

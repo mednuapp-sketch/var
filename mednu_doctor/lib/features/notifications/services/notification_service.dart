@@ -33,7 +33,8 @@ class NotificationService {
 
   static Future<void> markAllRead(String uid) async {
     final batch = _db.batch();
-    final snap = await _doctorNotifs(uid).where('isRead', isEqualTo: false).get();
+    final snap =
+        await _doctorNotifs(uid).where('isRead', isEqualTo: false).limit(400).get();
     for (final doc in snap.docs) {
       batch.update(doc.reference, {'isRead': true});
     }

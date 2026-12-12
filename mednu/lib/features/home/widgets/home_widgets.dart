@@ -1811,6 +1811,9 @@ class UpcomingAppointmentCard extends StatelessWidget {
       stream: FirebaseFirestore.instance
           .collection('appointments')
           .where('patientId', isEqualTo: uid)
+          .where('status', isEqualTo: 'booked')
+          .orderBy('createdAt', descending: true)
+          .limit(30)
           .snapshots(),
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) {

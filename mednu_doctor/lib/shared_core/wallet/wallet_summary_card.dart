@@ -64,6 +64,9 @@ class SharedWalletSummaryCard extends ConsumerWidget {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
       child: summaryAsync.when(
+        // Keep showing the last balance during a background reload instead of
+        // flashing the grey skeleton block.
+        skipLoadingOnReload: true,
         loading: () => const CardLoadingState(itemCount: 1, cardHeight: 108),
         error: (_, __) => const PremiumCard(
           child: NetworkErrorState(),
