@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -99,7 +100,7 @@ class _PharmacyDashboardScreenState extends ConsumerState<PharmacyDashboardScree
                   height: 24,
                   child: CircularProgressIndicator(strokeWidth: 2.5),
                 )
-              : Switch(
+              : StatusSwitch(
                   value: isOn,
                   onChanged: (v) => _toggleAccepting(profile.uid, v),
                 ),

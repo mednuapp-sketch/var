@@ -306,16 +306,18 @@ class _EarningsBody extends StatelessWidget {
     num lifetime = 0, monthE = 0, weekE = 0, todayE = 0;
     for (final doc in completed) {
       final d = doc.data();
-      final fee = (d['fee'] as num?) ?? 0;
+      final fee = _feeOf(d['fee']);
       final dateStr = d['date'] as String? ?? '';
       lifetime += fee;
-      if (dateStr.compareTo(monthStart) >= 0) {
+      // Independent checks: a week that straddles a month boundary must still
+      // count its days from the previous month.
+      if (dateStr.compareTo(monthStart) >= 0 && dateStr.compareTo(today) <= 0) {
         monthE += fee;
-        if (dateStr.compareTo(weekStartStr) >= 0) {
-          weekE += fee;
-          if (dateStr == today) todayE += fee;
-        }
       }
+      if (dateStr.compareTo(weekStartStr) >= 0 && dateStr.compareTo(today) <= 0) {
+        weekE += fee;
+      }
+      if (dateStr == today) todayE += fee;
     }
 
     // ── Consult type split ───────────────────────────────────────────────────
@@ -327,7 +329,7 @@ class _EarningsBody extends StatelessWidget {
 
     // ── Unique patients ──────────────────────────────────────────────────────
     final uniquePatients = <String>{};
-    for (final d in allDocs) {
+    for (final d in [...allDocs, ...quickConnect]) {
       final pid = d.data()['patientId'] as String? ?? '';
       if (pid.isNotEmpty) uniquePatients.add(pid);
     }
@@ -337,8 +339,11 @@ class _EarningsBody extends StatelessWidget {
         completed.isNotEmpty ? (lifetime / completed.length).round() : 0;
 
     // ── Completion rate ──────────────────────────────────────────────────────
-    final completionRate = allDocs.isNotEmpty
-        ? '${((apptCompleted.length / allDocs.length) * 100).round()}%'
+    // Same population as the Consultation Analytics grid (appointments +
+    // quick-connect), so Completion always agrees with Total/Completed.
+    final totalConsults = allDocs.length + quickConnect.length;
+    final completionRate = totalConsults > 0
+        ? '${((completed.length / totalConsults) * 100).round()}%'
         : '–';
 
     // ── Weekly bar chart (last 7 days, index 0=oldest, 6=today) ─────────────
@@ -350,8 +355,7 @@ class _EarningsBody extends StatelessWidget {
         final diff = now.difference(dt).inDays;
         if (diff >= 0 && diff < 7) {
           final idx = 6 - diff;
-          weeklyMap[idx] =
-              (weeklyMap[idx] ?? 0) + ((d['fee'] as num?) ?? 0).toDouble();
+          weeklyMap[idx] = (weeklyMap[idx] ?? 0) + _feeOf(d['fee']).toDouble();
         }
       } catch (_) {}
     }
@@ -366,7 +370,7 @@ class _EarningsBody extends StatelessWidget {
         if (diff >= 0 && diff < 30) {
           final idx = 29 - diff;
           monthlyMap[idx] =
-              (monthlyMap[idx] ?? 0) + ((d['fee'] as num?) ?? 0).toDouble();
+              (monthlyMap[idx] ?? 0) + _feeOf(d['fee']).toDouble();
         }
       } catch (_) {}
     }
@@ -374,19 +378,18 @@ class _EarningsBody extends StatelessWidget {
     // ── Peak booking hour ─────────────────────────────────────────────────────
     String peakHour = '–';
     final hourCounts = <int, int>{};
-    for (final doc in allDocs) {
+    for (final doc in [...allDocs, ...quickConnect]) {
       final timeStr = doc.data()['time'] as String? ?? '';
-      try {
-        final parts = timeStr.trim().split(':');
-        if (parts.length >= 2) {
-          var h = int.parse(parts[0]);
-          final rest = parts[1].split(' ');
-          final ampm = rest.length > 1 ? rest[1].toUpperCase() : '';
-          if (ampm == 'PM' && h != 12) h += 12;
-          if (ampm == 'AM' && h == 12) h = 0;
-          hourCounts[h] = (hourCounts[h] ?? 0) + 1;
-        }
-      } catch (_) {}
+      // Accepts "6:00 PM", "06:00PM", "6 pm" and 24h "18:00".
+      final m = RegExp(r'^(\d{1,2})(?::\d{1,2})?\s*([AaPp][Mm])?$')
+          .firstMatch(timeStr.trim());
+      if (m == null) continue;
+      var h = int.parse(m.group(1)!);
+      final ampm = (m.group(2) ?? '').toUpperCase();
+      if (ampm == 'PM' && h != 12) h += 12;
+      if (ampm == 'AM' && h == 12) h = 0;
+      if (h > 23) continue;
+      hourCounts[h] = (hourCounts[h] ?? 0) + 1;
     }
     if (hourCounts.isNotEmpty) {
       final peak =
@@ -891,7 +894,10 @@ class _MonthlyTrendChart extends StatelessWidget {
       (i) => FlSpot(i.toDouble(), monthlyMap[i] ?? 0),
     );
     final maxY = monthlyMap.values.fold(0.0, (a, b) => b > a ? b : a);
-    final double chartMax = maxY > 0 ? maxY * 1.2 : 500.0;
+    // Round the axis top up to a multiple of 4 so the four gridline steps are
+    // whole rupees (e.g. ₹8 -> 2/4/6/8) instead of fractions shown rounded.
+    final double chartMax =
+        maxY > 0 ? ((maxY * 1.2 / 4).ceil() * 4).toDouble() : 500.0;
 
     return PremiumCard(
       padding: const EdgeInsets.fromLTRB(12, 20, 12, 12),
@@ -940,6 +946,8 @@ class _MonthlyTrendChart extends StatelessWidget {
                 spots: spots,
                 isCurved: true,
                 curveSmoothness: 0.35,
+                // Stops the spline dipping below ₹0 / past the peak.
+                preventCurveOverShooting: true,
                 color: AppColors.primary,
                 barWidth: 2.5,
                 dotData: const FlDotData(show: false),
@@ -1338,9 +1346,10 @@ class _TransactionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = doc.data();
-    final name = d['patientName'] as String? ?? 'Patient';
+    final rawName = (d['patientName'] as String?)?.trim() ?? '';
+    final name = rawName.isEmpty ? 'Patient' : rawName;
     final type = d['consultationType'] as String? ?? 'Consultation';
-    final fee = d['fee'] as num? ?? 0;
+    final fee = _feeOf(d['fee']);
     final dateStr = d['date'] as String? ?? '';
     final time = d['time'] as String? ?? '';
 
@@ -1406,6 +1415,12 @@ class _TransactionTile extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared helpers
 // ─────────────────────────────────────────────────────────────────────────────
+
+/// Fees may be stored as num or numeric String; never throw, never negative.
+num _feeOf(dynamic v) {
+  final n = v is num ? v : num.tryParse('${v ?? ''}');
+  return (n == null || n.isNaN || n < 0) ? 0 : n;
+}
 
 String _formatAmount(num v) {
   if (v >= 10000000) return '${(v / 10000000).toStringAsFixed(1)}Cr';

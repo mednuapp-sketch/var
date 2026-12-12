@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -407,7 +408,7 @@ class _NutritionAvailabilityScreenState extends State<NutritionAvailabilityScree
               Text(sub, style: AppTextStyles.caption.copyWith(color: AppColors.textHint)),
             ]),
           ),
-          Switch(value: value, onChanged: onChanged),
+          StatusSwitch(value: value, onChanged: onChanged),
         ]);
 
     return PremiumCard(
@@ -533,7 +534,7 @@ class _NutritionAvailabilityScreenState extends State<NutritionAvailabilityScree
               ),
               child: Text('$count slots', style: AppTextStyles.labelSmall.copyWith(color: AppColors.success)),
             ),
-          Switch(
+          StatusSwitch(
             value: enabled,
             onChanged: (v) => setState(() {
               _enabled[d] = v;

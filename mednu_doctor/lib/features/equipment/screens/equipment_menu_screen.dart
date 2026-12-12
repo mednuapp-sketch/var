@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -300,7 +301,7 @@ class _MenuItemCardState extends State<_MenuItemCard> {
                     style: AppTextStyles.bodySmall,
                   ),
                 ),
-                Switch(
+                StatusSwitch(
                   value: item.isAvailable,
                   onChanged: _busy
                       ? null

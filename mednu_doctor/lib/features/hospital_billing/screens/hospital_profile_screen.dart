@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -574,7 +575,7 @@ class _HospitalProfileScreenState extends ConsumerState<HospitalProfileScreen> {
               ],
             ),
           ),
-          Switch(
+          StatusSwitch(
             value: _biometricEnabled,
             onChanged: _biometricSupported ? _toggleBiometric : null,
           ),

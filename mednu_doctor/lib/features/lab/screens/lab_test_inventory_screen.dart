@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -74,7 +75,7 @@ class LabTestInventoryScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  SwitchListTile(
+                  LabeledSwitchTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Home sample collection', style: AppTextStyles.labelMedium),
                     value: homeCollectionAvailable,
@@ -248,7 +249,7 @@ class _TestTile extends StatelessWidget {
                 color: item.isAvailable ? AppColors.success : AppColors.textSecondary,
               ),
               const SizedBox(height: 6),
-              Switch(
+              StatusSwitch(
                 value: item.isAvailable,
                 onChanged: labId.isEmpty
                     ? null

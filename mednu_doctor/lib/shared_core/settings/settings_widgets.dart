@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
@@ -99,7 +100,7 @@ class SharedSettingsTile extends StatelessWidget {
   Widget _buildTrailing() {
     switch (item.trailing) {
       case SettingsItemTrailing.toggle:
-        return Switch(
+        return StatusSwitch(
           value: item.toggleValue,
           onChanged: item.onToggle,
         );

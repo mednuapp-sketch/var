@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -693,7 +694,7 @@ class _ProviderAvailabilityScreenState extends State<ProviderAvailabilityScreen>
           Semantics(
             toggled: enabled,
             label: '$day working day',
-            child: Switch(
+            child: StatusSwitch(
               value: enabled,
               onChanged: (v) => setState(() {
                 _enabled[day] = v;

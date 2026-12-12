@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -772,7 +773,7 @@ class _BiometricTile extends StatelessWidget {
               ),
             ]),
           ),
-          Switch(
+          StatusSwitch(
             value: enabled,
             onChanged: supported ? onToggle : null,
           ),
@@ -823,7 +824,7 @@ class _ToggleTile extends StatelessWidget {
               ),
             ]),
           ),
-          Switch(value: value, onChanged: onChanged),
+          StatusSwitch(value: value, onChanged: onChanged),
         ]),
       );
 }

@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -90,7 +91,7 @@ class PharmacyInventoryScreen extends ConsumerWidget {
                   'Price and Stock must be greater than 0 — an item with 0 stock is saved but stays hidden from patients until restocked.',
                   style: AppTextStyles.caption,
                 ),
-                SwitchListTile(
+                LabeledSwitchTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Requires prescription', style: AppTextStyles.labelMedium),
                   value: requiresPrescription,

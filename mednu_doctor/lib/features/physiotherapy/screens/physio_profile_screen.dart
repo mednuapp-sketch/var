@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -362,7 +363,7 @@ class _PhysioProfileScreenState extends ConsumerState<PhysioProfileScreen> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'Home visit fee (₹)'),
                 ),
-                SwitchListTile(
+                LabeledSwitchTile(
                   contentPadding: EdgeInsets.zero,
                   value: offersClinicVisit,
                   onChanged: (v) => setDialogState(() => offersClinicVisit = v),

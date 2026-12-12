@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -262,7 +263,7 @@ class _AcceptingBookingsCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Switch(
+          StatusSwitch(
             value: accepting,
             onChanged: onChanged,
           ),

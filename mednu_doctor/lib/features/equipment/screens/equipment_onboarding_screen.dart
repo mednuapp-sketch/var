@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -165,7 +166,7 @@ class _EquipmentOnboardingScreenState extends State<EquipmentOnboardingScreen> {
                   const SizedBox(height: 14),
                   _addressPickerField('Shop Address'),
                   const SizedBox(height: 6),
-                  SwitchListTile(
+                  LabeledSwitchTile(
                     contentPadding: EdgeInsets.zero,
                     value: _deliveryAvailable,
                     onChanged: (v) => setState(() => _deliveryAvailable = v),

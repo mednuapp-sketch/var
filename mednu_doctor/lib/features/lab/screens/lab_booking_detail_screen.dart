@@ -125,7 +125,11 @@ class _LabBookingDetailScreenState extends ConsumerState<LabBookingDetailScreen>
       ),
     );
 
-    if (confirmed != true || nameCtrl.text.trim().isEmpty || pickedTime == null) return;
+    final technicianName = nameCtrl.text.trim();
+    // Deferred: the dialog's TextField is still mid exit-animation here.
+    Future.delayed(const Duration(milliseconds: 400), nameCtrl.dispose);
+
+    if (confirmed != true || technicianName.isEmpty || pickedTime == null) return;
 
     final uid = LabProfileService.currentUid;
     if (uid == null) return;
@@ -134,7 +138,7 @@ class _LabBookingDetailScreenState extends ConsumerState<LabBookingDetailScreen>
       () => LabBookingService.assignTechnician(
         booking.id,
         labId: uid,
-        technicianName: nameCtrl.text.trim(),
+        technicianName: technicianName,
         collectionTime: pickedTime!,
       ),
       successMessage: 'Technician assigned',

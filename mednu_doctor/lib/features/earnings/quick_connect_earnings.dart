@@ -59,7 +59,9 @@ class QuickConnectEarnings {
       'fee': amount,
       'date': DateFormat('yyyy-MM-dd').format(dt),
       'time': DateFormat('hh:mm a').format(dt),
-      'patientName': d['patientName'] ?? 'Patient',
+      'patientName': ((d['patientName'] as String?)?.trim().isNotEmpty ?? false)
+          ? d['patientName']
+          : 'Patient',
       'patientId': d['patientId'] ?? '',
       'consultationType': d['consultationType'] ?? 'Video',
       'createdAt': ts ?? Timestamp.fromDate(dt),

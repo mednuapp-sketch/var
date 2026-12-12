@@ -139,7 +139,10 @@ class _PharmacyOrderDetailScreenState extends ConsumerState<PharmacyOrderDetailS
           ),
         ],
       ),
-    );
+    ).whenComplete(() {
+      // Deferred: the dialog's TextField is still mid exit-animation here.
+      Future.delayed(const Duration(milliseconds: 400), ctrl.dispose);
+    });
   }
 
   Future<void> _markOutForDelivery(PharmacyOrder order, String uid) async {

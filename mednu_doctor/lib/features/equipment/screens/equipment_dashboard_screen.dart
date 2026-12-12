@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -218,7 +219,7 @@ class _ShopOpenCard extends StatelessWidget {
               ],
             ),
           ),
-          Switch(value: open, onChanged: onChanged),
+          StatusSwitch(value: open, onChanged: onChanged),
         ],
       ),
     );

@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
@@ -2087,13 +2088,7 @@ class _AllergiesSection extends StatelessWidget {
                   ],
                 ),
               ),
-              Switch(
-                value: show,
-                activeThumbColor: Colors.white,
-                activeTrackColor:
-                    const Color(0xFFE53935),
-                onChanged: onToggle,
-              ),
+              StatusSwitch(value: show, onChanged: onToggle),
             ]),
           ),
           if (show) ...[
@@ -2207,7 +2202,7 @@ class _FollowUpSection extends StatelessWidget {
               ],
             ),
           ),
-          Switch(
+          StatusSwitch(
             value: required,
             onChanged: onToggle,
           ),

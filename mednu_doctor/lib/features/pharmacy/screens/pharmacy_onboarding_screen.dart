@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/status_switch.dart';
 import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -164,7 +165,7 @@ class _PharmacyOnboardingScreenState extends State<PharmacyOnboardingScreen> {
                   _addressPickerField('Store Address'),
                   const SizedBox(height: 14),
                   PremiumCard(
-                    child: SwitchListTile(
+                    child: LabeledSwitchTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Home delivery available', style: AppTextStyles.labelLarge),
                       subtitle: const Text('Turn off if pickup-only for now', style: AppTextStyles.bodySmall),
