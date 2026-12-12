@@ -165,7 +165,7 @@ class _EquipmentOnboardingScreenState extends State<EquipmentOnboardingScreen> {
                   const SizedBox(height: 14),
                   _addressPickerField('Shop Address'),
                   const SizedBox(height: 6),
-                  SwitchListTile.adaptive(
+                  SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     value: _deliveryAvailable,
                     onChanged: (v) => setState(() => _deliveryAvailable = v),

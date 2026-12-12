@@ -99,7 +99,7 @@ class SharedSettingsTile extends StatelessWidget {
   Widget _buildTrailing() {
     switch (item.trailing) {
       case SettingsItemTrailing.toggle:
-        return Switch.adaptive(
+        return Switch(
           value: item.toggleValue,
           onChanged: item.onToggle,
         );

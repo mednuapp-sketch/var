@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -94,9 +95,10 @@ class _PayoutAccountScreenState extends ConsumerState<PayoutAccountScreen> {
       body: SafeArea(
         child: idAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, __) => _Message(
+          error: (_, __) => AppErrorState(
             icon: Icons.cloud_off_rounded,
-            text: 'Could not load your account. Check your connection and try again.',
+            title: 'Could not load your account',
+            message: 'Check your connection and try again.',
             onRetry: () => ref.invalidate(payoutProviderIdProvider),
           ),
           data: (providerId) {
@@ -105,11 +107,17 @@ class _PayoutAccountScreenState extends ConsumerState<PayoutAccountScreen> {
             }
             return accAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (_, __) => _Message(
-                icon: Icons.cloud_off_rounded,
-                text: 'Could not load your payout details. Please try again.',
-                onRetry: () => ref.invalidate(payoutAccountProvider),
-              ),
+              error: (e, __) {
+                final denied = e is FirebaseException && e.code == 'permission-denied';
+                return AppErrorState(
+                  icon: denied ? Icons.lock_outline_rounded : Icons.cloud_off_rounded,
+                  title: denied ? 'Payout details unavailable' : 'Could not load payout details',
+                  message: denied
+                      ? 'We could not open your payout account right now. Please try again in a moment or contact support.'
+                      : 'Check your connection and try again.',
+                  onRetry: () => ref.invalidate(payoutAccountProvider),
+                );
+              },
               data: (acc) {
                 final showForm = acc == null || _editing;
                 if (acc != null && _editing && !_prefilled) {
@@ -415,8 +423,7 @@ class _InfoNote extends StatelessWidget {
 class _Message extends StatelessWidget {
   final IconData icon;
   final String text;
-  final VoidCallback? onRetry;
-  const _Message({required this.icon, required this.text, this.onRetry});
+  const _Message({required this.icon, required this.text});
 
   @override
   Widget build(BuildContext context) => Center(
@@ -428,10 +435,6 @@ class _Message extends StatelessWidget {
               Icon(icon, size: 40, color: AppColors.textHint),
               const SizedBox(height: 12),
               Text(text, textAlign: TextAlign.center, style: AppTextStyles.body),
-              if (onRetry != null) ...[
-                const SizedBox(height: 12),
-                OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
-              ],
             ],
           ),
         ),

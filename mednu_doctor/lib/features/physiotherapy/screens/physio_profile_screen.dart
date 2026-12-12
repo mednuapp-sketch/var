@@ -362,7 +362,7 @@ class _PhysioProfileScreenState extends ConsumerState<PhysioProfileScreen> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'Home visit fee (₹)'),
                 ),
-                SwitchListTile.adaptive(
+                SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: offersClinicVisit,
                   onChanged: (v) => setDialogState(() => offersClinicVisit = v),

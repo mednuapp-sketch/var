@@ -300,9 +300,8 @@ class _MenuItemCardState extends State<_MenuItemCard> {
                     style: AppTextStyles.bodySmall,
                   ),
                 ),
-                Switch.adaptive(
+                Switch(
                   value: item.isAvailable,
-                  activeTrackColor: AppColors.success,
                   onChanged: _busy
                       ? null
                       : (v) => _run(

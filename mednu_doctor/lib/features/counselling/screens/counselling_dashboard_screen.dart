@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/hero_toggle.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -164,12 +165,7 @@ class _OnlineHeroCard extends StatelessWidget {
               ],
             ),
           ),
-          Switch.adaptive(
-            value: online,
-            onChanged: onChanged,
-            activeThumbColor: Colors.white,
-            activeTrackColor: Colors.white38,
-          ),
+          HeroToggle(value: online, onChanged: onChanged),
         ],
       ),
     );

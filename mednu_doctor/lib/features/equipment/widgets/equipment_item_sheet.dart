@@ -265,7 +265,7 @@ class _EquipmentItemSheetState extends State<EquipmentItemSheet> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                SwitchListTile.adaptive(
+                SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Available to rent', style: AppTextStyles.labelMedium),
                   value: _offersRent,
@@ -278,7 +278,7 @@ class _EquipmentItemSheetState extends State<EquipmentItemSheet> {
                     decoration: const InputDecoration(labelText: 'Rent per day (₹)'),
                     validator: (v) => _priceValidator(v, required: _offersRent),
                   ),
-                SwitchListTile.adaptive(
+                SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Available to buy', style: AppTextStyles.labelMedium),
                   value: _offersBuy,
@@ -315,13 +315,12 @@ class _EquipmentItemSheetState extends State<EquipmentItemSheet> {
                     ),
                   ],
                 ),
-                SwitchListTile.adaptive(
+                SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Available for booking', style: AppTextStyles.labelMedium),
                   subtitle: const Text('Turn off to show as sold out', style: AppTextStyles.caption),
                   value: _isAvailable,
                   onChanged: (v) => setState(() => _isAvailable = v),
-                  activeTrackColor: AppColors.success,
                 ),
                 const SizedBox(height: 12),
                 GradientButton(

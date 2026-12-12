@@ -1,3 +1,4 @@
+import 'package:mednu_doctor/core/widgets/hero_toggle.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -174,12 +175,7 @@ class _DutyCard extends StatelessWidget {
               ],
             ),
           ),
-          Switch.adaptive(
-            value: onDuty,
-            onChanged: enabled ? (v) => _toggle(context, v) : null,
-            activeThumbColor: Colors.white,
-            activeTrackColor: Colors.white38,
-          ),
+          HeroToggle(value: onDuty, onChanged: enabled ? (v) => _toggle(context, v) : null),
         ],
       ),
     );

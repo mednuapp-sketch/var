@@ -236,12 +236,20 @@ class AppEmptyState extends StatelessWidget {
 class AppErrorState extends StatelessWidget {
   final String? message;
   final VoidCallback? onRetry;
+  final IconData icon;
+  final String title;
 
-  const AppErrorState({super.key, this.message, this.onRetry});
+  const AppErrorState({
+    super.key,
+    this.message,
+    this.onRetry,
+    this.icon = Icons.wifi_off_rounded,
+    this.title = 'Something went wrong',
+  });
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -253,12 +261,11 @@ class AppErrorState extends StatelessWidget {
                   color: AppColors.error.withValues(alpha: 0.08),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Icons.wifi_off_rounded,
+                child: Icon(icon,
                     size: 40, color: AppColors.error.withValues(alpha: 0.8)),
               ),
               const SizedBox(height: 20),
-              const Text('Something went wrong',
-                  style: AppTextStyles.h4, textAlign: TextAlign.center),
+              Text(title, style: AppTextStyles.h4, textAlign: TextAlign.center),
               const SizedBox(height: 8),
               Text(
                 message ??

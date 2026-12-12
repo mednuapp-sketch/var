@@ -407,7 +407,7 @@ class _NutritionAvailabilityScreenState extends State<NutritionAvailabilityScree
               Text(sub, style: AppTextStyles.caption.copyWith(color: AppColors.textHint)),
             ]),
           ),
-          Switch(value: value, activeThumbColor: AppColors.primary, onChanged: onChanged),
+          Switch(value: value, onChanged: onChanged),
         ]);
 
     return PremiumCard(
@@ -535,7 +535,6 @@ class _NutritionAvailabilityScreenState extends State<NutritionAvailabilityScree
             ),
           Switch(
             value: enabled,
-            activeThumbColor: AppColors.primary,
             onChanged: (v) => setState(() {
               _enabled[d] = v;
               _errors[d] = v ? _validateDay(d) : null;

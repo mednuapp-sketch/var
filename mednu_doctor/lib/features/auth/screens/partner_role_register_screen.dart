@@ -684,7 +684,7 @@ class _PartnerRoleRegisterScreenState extends State<PartnerRoleRegisterScreen> {
           _field(_emailCtrl, 'Email Address', Icons.mail_outline_rounded,
               keyboardType: TextInputType.emailAddress),
           const SizedBox(height: 6),
-          SwitchListTile.adaptive(
+          SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _deliveryAvailable,
             onChanged: (v) => setState(() => _deliveryAvailable = v),
@@ -732,7 +732,7 @@ class _PartnerRoleRegisterScreenState extends State<PartnerRoleRegisterScreen> {
           _field(_emailCtrl, 'Email Address', Icons.mail_outline_rounded,
               keyboardType: TextInputType.emailAddress),
           const SizedBox(height: 6),
-          SwitchListTile.adaptive(
+          SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _deliveryAvailable,
             onChanged: (v) => setState(() => _deliveryAvailable = v),
@@ -992,7 +992,7 @@ class _PartnerRoleRegisterScreenState extends State<PartnerRoleRegisterScreen> {
               Icons.home_outlined,
               keyboardType: TextInputType.number),
           const SizedBox(height: 6),
-          SwitchListTile.adaptive(
+          SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _offersClinicVisit,
             onChanged: (v) => setState(() => _offersClinicVisit = v),

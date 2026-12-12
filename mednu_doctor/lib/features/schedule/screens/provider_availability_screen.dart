@@ -693,9 +693,8 @@ class _ProviderAvailabilityScreenState extends State<ProviderAvailabilityScreen>
           Semantics(
             toggled: enabled,
             label: '$day working day',
-            child: Switch.adaptive(
+            child: Switch(
               value: enabled,
-              activeTrackColor: AppColors.primary,
               onChanged: (v) => setState(() {
                 _enabled[day] = v;
                 _dirty = true;

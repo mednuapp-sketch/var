@@ -262,10 +262,9 @@ class _AcceptingBookingsCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Switch.adaptive(
+          Switch(
             value: accepting,
             onChanged: onChanged,
-            activeTrackColor: AppColors.success,
           ),
         ],
       ),

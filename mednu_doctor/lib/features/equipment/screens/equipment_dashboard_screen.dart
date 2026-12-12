@@ -218,7 +218,7 @@ class _ShopOpenCard extends StatelessWidget {
               ],
             ),
           ),
-          Switch.adaptive(value: open, onChanged: onChanged, activeTrackColor: AppColors.success),
+          Switch(value: open, onChanged: onChanged),
         ],
       ),
     );
