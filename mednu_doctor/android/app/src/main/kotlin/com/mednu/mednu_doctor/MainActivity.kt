@@ -73,6 +73,7 @@ class MainActivity : FlutterFragmentActivity() {
         val intent = Intent(this, CallForegroundService::class.java).apply {
             putExtra(CallForegroundService.EXTRA_CALLER_NAME, callerName)
             putExtra(CallForegroundService.EXTRA_CALL_ID, callId)
+            putExtra(CallForegroundService.EXTRA_FROM_ACTIVITY, true)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(intent)

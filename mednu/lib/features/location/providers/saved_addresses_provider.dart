@@ -12,6 +12,7 @@ final savedAddressesProvider = StreamProvider<List<SavedAddress>>((ref) {
       .doc(uid)
       .collection('saved_addresses')
       .orderBy('updatedAt', descending: true)
+      .limit(50)
       .snapshots()
       .map((snap) => snap.docs.map(SavedAddress.fromDoc).toList());
 });

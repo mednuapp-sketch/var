@@ -293,6 +293,7 @@ class PregnancyNotifier extends StateNotifier<PregnancyState> {
       final snap = await _db
           .collection(_kCheckups)
           .where('patientId', isEqualTo: uid)
+          .limit(200)
           .get();
       final list = snap.docs
           .map((d) => PregnancyCheckup.fromMap(d.id, d.data()))
@@ -365,6 +366,7 @@ class PregnancyNotifier extends StateNotifier<PregnancyState> {
       final snap = await _db
           .collection(_kMeds)
           .where('patientId', isEqualTo: uid)
+          .limit(200)
           .get();
       final list = snap.docs
           .map((d) => PregnancyMedicine.fromMap(d.id, d.data()))
@@ -416,6 +418,7 @@ class PregnancyNotifier extends StateNotifier<PregnancyState> {
           .where('patientId', isEqualTo: uid)
           .where('isResolved', isEqualTo: false)
           .orderBy('reportedAt', descending: true)
+          .limit(200)
           .get();
       state = state.copyWith(
         alerts: snap.docs
@@ -485,6 +488,7 @@ class PregnancyNotifier extends StateNotifier<PregnancyState> {
           .collection(_kWeightLogs)
           .where('patientId', isEqualTo: uid)
           .orderBy('loggedAt', descending: true)
+          .limit(200)
           .get();
       state = state.copyWith(
         weightLogs: snap.docs
@@ -580,6 +584,7 @@ final pregnancyCheckupsStreamProvider = StreamProvider.autoDispose<List<Pregnanc
   return _db
       .collection(_kCheckups)
       .where('patientId', isEqualTo: uid)
+      .limit(200)
       .snapshots()
       .map((snap) {
         final list = snap.docs
@@ -598,6 +603,7 @@ final pregnancyDoctorNotesStreamProvider = StreamProvider.autoDispose<List<Pregn
       .collection(_kNotes)
       .where('patientId', isEqualTo: uid)
       .orderBy('createdAt', descending: true)
+      .limit(200)
       .snapshots()
       .map((snap) => snap.docs
           .map((d) => PregnancyDoctorNote.fromMap(d.id, d.data()))
@@ -611,6 +617,7 @@ final pregnancyMedicinesStreamProvider = StreamProvider.autoDispose<List<Pregnan
   return _db
       .collection(_kMeds)
       .where('patientId', isEqualTo: uid)
+      .limit(200)
       .snapshots()
       .map((snap) {
         final list = snap.docs
@@ -630,6 +637,7 @@ final pregnancyWeightLogsStreamProvider = StreamProvider.autoDispose<List<Pregna
       .collection(_kWeightLogs)
       .where('patientId', isEqualTo: uid)
       .orderBy('loggedAt', descending: true)
+      .limit(200)
       .snapshots()
       .map((snap) => snap.docs
           .map((d) => PregnancyWeightLog.fromMap(d.id, d.data()))

@@ -159,6 +159,7 @@ class NutritionService {
         .collection('nutrition_appointments')
         .where('userId', isEqualTo: uid)
         .orderBy('createdAt', descending: true)
+        .limit(100)
         .snapshots()
         .map((s) =>
             s.docs.map((d) => NutritionAppointmentModel.fromFirestore(d)).toList());
@@ -188,6 +189,7 @@ class NutritionService {
         .where('userId', isEqualTo: uid)
         .where('dateKey', isEqualTo: key)
         .orderBy('loggedAt', descending: false)
+        .limit(200)
         .snapshots()
         .map((s) => s.docs.map((d) => MealLogModel.fromFirestore(d)).toList());
   }
@@ -375,6 +377,7 @@ class NutritionService {
     return _db
         .collection('diet_plans')
         .where('isActive', isEqualTo: true)
+        .limit(100)
         .snapshots()
         .map((s) {
       final list = s.docs.map((d) => DietPlanModel.fromFirestore(d)).toList();

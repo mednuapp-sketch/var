@@ -24,13 +24,31 @@ class CallForegroundService : Service() {
         const val ACTION_END_CALL   = "com.mednu.mednu_doctor.END_ACTIVE_CALL"
         const val EXTRA_CALLER_NAME = "callerName"
         const val EXTRA_CALL_ID     = "callId"
+        const val EXTRA_FROM_ACTIVITY = "fromActivity"
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val callerName = intent?.getStringExtra(EXTRA_CALLER_NAME) ?: ""
+        // Only ever promote to foreground for a call the user just started from
+        // MainActivity (it always sets EXTRA_FROM_ACTIVITY). A null/empty intent means
+        // a system restart or a non-activity start (e.g. after boot); camera and
+        // microphone foreground services must never start from those paths
+        // (Android 15 BOOT_COMPLETED restriction), so stop quietly instead.
+        if (intent == null || !intent.getBooleanExtra(EXTRA_FROM_ACTIVITY, false)) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        val callerName = intent.getStringExtra(EXTRA_CALLER_NAME) ?: ""
         ensureChannel()
-        startForeground(NOTIFICATION_ID, buildNotification(callerName))
-        return START_STICKY
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification(callerName))
+        } catch (_: Exception) {
+            // Not allowed to run as a foreground service right now (restricted
+            // start, missing camera/mic permission). Don't crash the app.
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        // A call can't be resumed after the process dies, so never auto-restart.
+        return START_NOT_STICKY
     }
 
     private fun ensureChannel() {

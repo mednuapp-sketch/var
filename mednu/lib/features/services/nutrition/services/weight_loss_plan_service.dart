@@ -15,6 +15,7 @@ class WeightLossPlanService {
     return FirebaseFirestore.instance
         .collection('nutrition_subscriptions')
         .where('patientId', isEqualTo: uid)
+        .limit(50)
         .snapshots()
         .map((s) {
       final list =

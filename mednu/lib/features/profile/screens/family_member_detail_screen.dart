@@ -53,45 +53,45 @@ class _FamilyMemberDetailScreenState extends ConsumerState<FamilyMemberDetailScr
     final memberId = widget.member['id'] as String?;
     if (memberId == null) return;
 
-    _prescCountSub = FirebaseFirestore.instance
-        .collection('prescriptions')
-        .where('patientId', isEqualTo: uid)
-        .where('memberId', isEqualTo: memberId)
-        .snapshots()
-        .listen((snap) {
+    // Server-side count() aggregates: one cheap read each instead of live
+    // listeners that download every record for the member.
+    final db = FirebaseFirestore.instance;
+    final base = {
+      'prescriptions': db
+          .collection('prescriptions')
+          .where('patientId', isEqualTo: uid)
+          .where('memberId', isEqualTo: memberId),
+      'consultations': db
+          .collection('consultations')
+          .where('patientId', isEqualTo: uid)
+          .where('memberId', isEqualTo: memberId)
+          .where('status', isEqualTo: 'ended'),
+      'reports': db
+          .collection('reports')
+          .where('patientId', isEqualTo: uid)
+          .where('memberId', isEqualTo: memberId),
+    };
+    base['prescriptions']!.count().get().then((r) {
       if (!mounted) return;
       setState(() {
-        _prescCount = snap.docs.length;
+        _prescCount = r.count ?? 0;
         _prescLoaded = true;
       });
-    });
-
-    _consultCountSub = FirebaseFirestore.instance
-        .collection('consultations')
-        .where('patientId', isEqualTo: uid)
-        .where('memberId', isEqualTo: memberId)
-        .where('status', isEqualTo: 'ended')
-        .snapshots()
-        .listen((snap) {
+    }, onError: (_) {});
+    base['consultations']!.count().get().then((r) {
       if (!mounted) return;
       setState(() {
-        _consultCount = snap.docs.length;
+        _consultCount = r.count ?? 0;
         _consultLoaded = true;
       });
-    });
-
-    _reportCountSub = FirebaseFirestore.instance
-        .collection('reports')
-        .where('patientId', isEqualTo: uid)
-        .where('memberId', isEqualTo: memberId)
-        .snapshots()
-        .listen((snap) {
+    }, onError: (_) {});
+    base['reports']!.count().get().then((r) {
       if (!mounted) return;
       setState(() {
-        _reportCount = snap.docs.length;
+        _reportCount = r.count ?? 0;
         _reportLoaded = true;
       });
-    });
+    }, onError: (_) {});
   }
 
   @override
