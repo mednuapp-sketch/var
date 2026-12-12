@@ -106,7 +106,7 @@
         <!-- flutter_foreground_task: background presence heartbeat service -->
         <service
             android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
-            android:foregroundServiceType="dataSync"
+            android:foregroundServiceType="dataSync|location"
             android:exported="false" />
 
         <!-- Exact alarm receiver for appointment reminders (flutter_local_notifications) -->
