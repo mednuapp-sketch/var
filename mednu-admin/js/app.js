@@ -5377,36 +5377,46 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ============================================
 
+// Start a data listener only if this admin role can open one of the tabs that shows
+// it. The panel used to start every listener at login for every role, so Finance,
+// Support and Marketing logins hit "Missing or insufficient permissions" (the rules
+// correctly refuse those reads) and wasted work. Director has every tab.
+const ACCT_ROLE_TABS = ['acct-doctors', 'acct-nurses', 'acct-lab', 'acct-pharmacy', 'acct-ambulance', 'acct-physio',
+  'acct-dietician', 'acct-hospitals', 'acct-care-assistants', 'acct-equipment', 'acct-counsellors'];
+function onlyForTabs(tabs, fn) {
+  if (tabs.some(canAccessTab)) fn();
+}
+
 function initDashboard() {
   initOverviewRealtime();
-  loadDoctorsRealtime();
-  loadPatients();
-  loadRevenueRealtime();
-  loadMedicines();
-  loadTicketsRealtime();
-  loadReportsList();
-  loadBannersRealtime();
-  loadHospitals();
+  onlyForTabs(['acct-doctors'], loadDoctorsRealtime);
+  onlyForTabs(['patients'], loadPatients);
+  onlyForTabs(['revenue'], loadRevenueRealtime);
+  onlyForTabs(['medicines'], loadMedicines);
+  onlyForTabs(['tickets'], loadTicketsRealtime);
+  onlyForTabs(['reports'], loadReportsList);
+  onlyForTabs(['banners'], loadBannersRealtime);
+  onlyForTabs(['hospitals', 'acct-hospitals'], loadHospitals);
   initHospitalPlaceAutocomplete();
-  loadBillDiscounts();
-  loadAmbulances();
-  loadEquipmentVendors();
-  loadHealthArticles();
-  initReferralSettingsListener();
-  initReferralsListener();
-  loadFeedbacksRealtime();
-  initRequestsListener();
+  onlyForTabs(['bill-discounts'], loadBillDiscounts);
+  onlyForTabs(['ambulances'], loadAmbulances);
+  onlyForTabs(['equipmentVendors', 'acct-equipment'], loadEquipmentVendors);
+  onlyForTabs(['health-articles'], loadHealthArticles);
+  onlyForTabs(['referrals'], initReferralSettingsListener);
+  onlyForTabs(['referrals'], initReferralsListener);
+  onlyForTabs(['feedback'], loadFeedbacksRealtime);
+  onlyForTabs(['requests'], initRequestsListener);
   initNotificationsListener();
   initAdminAlertsListener();
-  initServicesListener();
-  initMedicinesCatalogueListener();
-  initAppointmentsListener();
-  initWalletListener();
-  loadBroadcasts();
-  loadSpecRequests();
-  loadReviews();
-  loadQualityAnalytics();
-  initMaternityListeners();
+  onlyForTabs(['services'], initServicesListener);
+  onlyForTabs(['medicines'], initMedicinesCatalogueListener);
+  onlyForTabs(['appointments'], initAppointmentsListener);
+  onlyForTabs(['wallet'], initWalletListener);
+  onlyForTabs(['broadcast'], loadBroadcasts);
+  onlyForTabs(['acct-doctors'], loadSpecRequests);
+  onlyForTabs(['reviews'], loadReviews);
+  onlyForTabs(['quality-analytics'], loadQualityAnalytics);
+  onlyForTabs(['maternity'], initMaternityListeners);
   loadLiveStrip();
   startRealtimeRevenue();
   initConnectionMonitor();
@@ -5416,13 +5426,15 @@ function initDashboard() {
   // so the strip counter and nav badge update in realtime from the first login.
   initLiveCallsListener();
   _liveCallsInited = true;
-  initCaregiversListener();
-  initCareAssistantsListener();
+  onlyForTabs(['caregivers', 'acct-care-assistants'], initCaregiversListener);
+  onlyForTabs(['care-assistants', 'acct-care-assistants'], initCareAssistantsListener);
   buildRevenueChart();
   loadLiveActivityFeed();
   updateRevenueSummaryRow();
-  initPartnerListeners();
-  initHospitalActivityListeners();
+  // Partner-account lists need an Accounts tab; the platform-fee card (Director/Finance)
+  // is fed by startPlatformFeeCfgListener, which initPartnerListeners also starts.
+  if (ACCT_ROLE_TABS.some(canAccessTab)) initPartnerListeners(); else startPlatformFeeCfgListener();
+  onlyForTabs(['hospitals', 'acct-hospitals'], initHospitalActivityListeners);
   // Populate the applicable/eligible-services checkbox groups up front so
   // they're ready no matter which tab the admin opens first.
   renderServiceCheckboxes('coupon-services-checks', []);
