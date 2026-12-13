@@ -18,15 +18,14 @@ firebase.initializeApp(firebaseConfig);
 
 // App Check: proves requests come from this real admin site. The Cloud Functions the
 // panel calls (settlements, coupons, refunds, totals ...) require a valid App Check
-// token, so paste the reCAPTCHA v3 SITE key here once it is registered in
-// Firebase Console > App Check > Apps > (web app) > reCAPTCHA v3. The site key is
-// public by design (like apiKey). Until it is set, App Check stays off here.
-const APP_CHECK_SITE_KEY = '';
+// token. This is a reCAPTCHA Enterprise site key (public by design, like apiKey),
+// registered for this web app in Firebase Console > App Check. Empty = App Check off.
+const APP_CHECK_SITE_KEY = '6Ld2c0YuAAAAAIRLnPfdUGuMB-p3SQ9ein9V_Xef';
 if (APP_CHECK_SITE_KEY && firebase.appCheck) {
   try {
     // Local testing only: prints a debug token in the console to register in the console.
     if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
-    firebase.appCheck().activate(APP_CHECK_SITE_KEY, true); // true = auto-refresh tokens
+    firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY), true); // true = auto-refresh tokens
   } catch (e) { console.warn('App Check could not start:', e); }
 }
 const db        = firebase.firestore();
