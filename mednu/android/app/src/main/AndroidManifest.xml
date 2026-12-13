@@ -141,6 +141,11 @@
 
         <!-- Active call foreground service — keeps the Agora session alive when
              the user swipes the app from recents during a consultation. -->
+        <!-- Screen sharing is not a feature: drop Agora's mediaProjection service. -->
+        <service
+            android:name="io.agora.rtc2.extensions.MediaProjectionMgr$LocalScreenSharingService"
+            tools:node="remove" />
+
         <service
             android:name=".CallForegroundService"
             android:foregroundServiceType="camera|microphone"
